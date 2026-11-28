@@ -1133,6 +1133,8 @@ def create_item(
     )
     db.add(item)
     db.flush()
+    if not item.sku_mpn:
+        item.sku_mpn = f"{item.id:04d}"
     if req.track_stock and qty > 0:
         log = StockLog(
             item_id=item.id,
@@ -4095,9 +4097,17 @@ def _ingest_single_ai_item(
 
     qty = max(0, int(spec.quantity_total or 0)) if spec.track_stock else 0
     min_s = max(0, int(spec.min_stock or 0)) if spec.track_stock else 0
+    raw_ai_sku = (spec.sku_mpn or "").strip()
+    merged_attrs = dict(spec.attributes or {})
+    if raw_ai_sku and not raw_ai_sku.isdigit():
+        merged_attrs.setdefault("Model / MPN", raw_ai_sku)
+        clean_numeric_sku = ""
+    else:
+        clean_numeric_sku = raw_ai_sku
+
     item = Item(
         name=spec.name.strip(),
-        sku_mpn=(spec.sku_mpn or "").strip(),
+        sku_mpn=clean_numeric_sku,
         description=(spec.description or "").strip(),
         category_id=cat_id,
         location_id=loc_id,
@@ -4112,12 +4122,14 @@ def _ingest_single_ai_item(
         supplier_url=(spec.supplier_url or "").strip(),
         datasheet_url=(spec.datasheet_url or "").strip(),
         tags=(spec.tags or "").strip(),
-        attributes=spec.attributes or {},
+        attributes=merged_attrs,
     )
     if img_b64:
         _decode_and_attach_base64_image(item, img_b64)
     db.add(item)
     db.flush()
+    if not item.sku_mpn:
+        item.sku_mpn = f"{item.id:04d}"
 
     if spec.track_stock and qty > 0:
         db.add(

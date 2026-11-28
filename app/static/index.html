@@ -775,7 +775,7 @@
                             :title="item.track_stock === false ? 'Location Only (No Stock Tracking)' : (item.is_low_stock ? 'Below Minimum Stock' : (item.quantity_reserved > 0 ? 'Stock Partially Reserved' : 'Stock OK'))"
                             :class="item.track_stock === false ? 'status-dot-gray' : (item.is_low_stock ? 'status-dot-red' : (item.quantity_reserved > 0 ? 'status-dot-yellow' : 'status-dot-green'))"></span>
                     </td>
-                    <td class="font-mono text-[11.5px] text-[#003e70] font-semibold" x-text="item.sku_mpn || `ART-${String(item.id).padStart(4, '0')}`"></td>
+                    <td class="font-mono text-[11.5px] text-[#003e70] font-semibold" x-text="item.sku_mpn || `String(item.id).padStart(4, '0')`"></td>
                     <td>
                       <div class="flex items-center gap-2">
                         <span class="font-semibold text-slate-900" x-text="item.name"></span>
@@ -897,7 +897,7 @@
                 <div class="text-[11px] font-bold text-[#003e70] uppercase border-b border-[#e2e7ec] pb-1 mb-2">Item Identification</div>
                 <div class="grid grid-cols-3 items-center gap-2">
                   <span class="text-slate-500">Item No. / MPN:</span>
-                  <span class="col-span-2 font-mono font-bold text-[#003e70]" x-text="detailItem?.sku_mpn || `ART-${String(detailItem?.id || '').padStart(4, '0')}`"></span>
+                  <span class="col-span-2 font-mono font-bold text-[#003e70]" x-text="detailItem?.sku_mpn || `String(detailItem?.id || '').padStart(4, '0')`"></span>
                 </div>
                 <div class="grid grid-cols-3 items-center gap-2">
                   <span class="text-slate-500">Designation:</span>
@@ -1087,7 +1087,7 @@
                         </template>
                         <template x-for="mat in bf.materials" :key="mat.item_id">
                           <tr @click="jumpToItemById(mat.item_id)" class="cursor-pointer">
-                            <td class="font-mono text-[#003e70] font-semibold" x-text="mat.sku_mpn || `ART-${String(mat.item_id).padStart(4, '0')}`"></td>
+                            <td class="font-mono text-[#003e70] font-semibold" x-text="mat.sku_mpn || `String(mat.item_id).padStart(4, '0')`"></td>
                             <td class="font-semibold text-[#005a9e] hover:underline" x-text="mat.item_name"></td>
                             <td x-text="mat.location_path ? `${mat.location_path}${mat.bin_detail ? ' [' + mat.bin_detail + ']' : ''}` : 'Unassigned'"></td>
                             <td class="text-right font-mono font-bold" x-text="`${mat.quantity_required} ${mat.unit}`"></td>
@@ -1574,7 +1574,7 @@
                           </td>
                           <td class="font-mono text-[#003e70] font-semibold cursor-pointer hover:underline"
                               @click="jumpToItemById(pi.item_id)"
-                              x-text="pi.sku_mpn || `ART-${String(pi.item_id).padStart(4, '0')}`"></td>
+                              x-text="pi.sku_mpn || `String(pi.item_id).padStart(4, '0')`"></td>
                           <td class="font-semibold text-[#005a9e] cursor-pointer hover:underline"
                               @click="jumpToItemById(pi.item_id)"
                               x-text="pi.item_name"></td>
@@ -1649,7 +1649,7 @@
                 <template x-for="r in restockList" :key="r.item_id">
                   <tr>
                     <td class="text-center"><span class="status-dot status-dot-red"></span></td>
-                    <td class="font-mono font-semibold text-[#003e70]" x-text="r.sku_mpn || `ART-${String(r.item_id).padStart(4, '0')}`"></td>
+                    <td class="font-mono font-semibold text-[#003e70]" x-text="r.sku_mpn || `String(r.item_id).padStart(4, '0')`"></td>
                     <td class="font-semibold text-slate-900" x-text="r.name"></td>
                     <td class="text-right font-mono" x-text="`${r.quantity_total} ${r.unit}`"></td>
                     <td class="text-right font-mono text-amber-800" x-text="`${r.quantity_reserved} res / ${r.draft_demand} drf`"></td>
@@ -1836,7 +1836,7 @@
                     </td>
                     <td class="font-mono text-[#003e70] font-semibold cursor-pointer hover:underline"
                         @click="jumpToItemById(log.item_id)"
-                        x-text="log.sku_mpn || `ART-${String(log.item_id).padStart(4, '0')}`"></td>
+                        x-text="log.sku_mpn || `String(log.item_id).padStart(4, '0')`"></td>
                     <td class="font-semibold text-[#005a9e] cursor-pointer hover:underline"
                         @click="jumpToItemById(log.item_id)"
                         x-text="log.item_name"></td>
@@ -1990,7 +1990,7 @@
                              @change="togglePurgeSelect(item.id)" />
                     </td>
                     <td class="font-mono text-slate-600" x-text="`#${item.id}`"></td>
-                    <td class="font-mono text-[#003e70] font-semibold" x-text="item.sku_mpn || `ART-${String(item.id).padStart(4, '0')}`"></td>
+                    <td class="font-mono text-[#003e70] font-semibold" x-text="item.sku_mpn || `String(item.id).padStart(4, '0')`"></td>
                     <td class="font-semibold text-slate-900" x-text="item.name"></td>
                     <td>
                       <div class="flex flex-wrap gap-1">
@@ -3001,7 +3001,7 @@
         <!-- Current Item Stock Summary -->
         <div class="bg-white border border-[#c2c9d1] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div class="font-mono font-semibold text-[#003e70]" x-text="movementForm.item?.sku_mpn || `ART-${String(movementForm.item?.id || '').padStart(4, '0')}`"></div>
+            <div class="font-mono font-semibold text-[#003e70]" x-text="movementForm.item?.sku_mpn || `String(movementForm.item?.id || '').padStart(4, '0')`"></div>
             <div class="text-slate-600"
                  x-text="`${movementForm.item?.location_path || 'Unassigned'}${movementForm.item?.bin_detail ? ' [' + movementForm.item?.bin_detail + ']' : ''}`"></div>
           </div>

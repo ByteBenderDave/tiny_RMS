@@ -276,7 +276,7 @@
 
               <div class="flex flex-wrap items-center gap-1.5 text-xs">
                 <span class="font-mono text-[11px] font-semibold text-[#003e70] bg-[#f0f5fa] px-1.5 py-0.5 border border-[#c5d7eb] rounded-sm"
-                      x-text="item.sku_mpn || `ART-${String(item.id).padStart(4, '0')}`"></span>
+                      x-text="item.sku_mpn || `String(item.id).padStart(4, '0')`"></span>
                 <span x-show="item.category_name"
                       class="text-[11px] px-1.5 py-0.5 border rounded-sm"
                       :style="`background-color: ${item.category_color}18; border-color: ${item.category_color}66`"
@@ -753,7 +753,7 @@
         <div class="flex items-start justify-between gap-2">
           <div>
             <span class="font-mono text-xs font-bold text-[#003e70] bg-[#f0f5fa] px-2 py-0.5 border border-[#c5d7eb] rounded-sm"
-                  x-text="detailItem?.sku_mpn || `ART-${String(detailItem?.id || '').padStart(4, '0')}`"></span>
+                  x-text="detailItem?.sku_mpn || `String(detailItem?.id || '').padStart(4, '0')`"></span>
             <h3 class="text-base font-extrabold text-slate-900 mt-1" x-text="detailItem?.name"></h3>
           </div>
           <button type="button" @click="openMobileLabelModal('item', detailItem)"
