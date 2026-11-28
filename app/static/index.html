@@ -2301,9 +2301,9 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div>
-              <div class="flex items-center justify-between mb-0.5">
+              <div class="h-5 flex items-center justify-between mb-0.5 whitespace-nowrap">
                 <label class="text-[11px] font-semibold text-slate-700">Item Category</label>
                 <button type="button" @click="openCategoryModal()" class="text-[11px] text-[#005a9e] hover:underline font-semibold">[Manage]</button>
               </div>
@@ -2315,9 +2315,9 @@
               </select>
             </div>
             <div>
-              <div class="flex items-center justify-between mb-0.5">
+              <div class="h-5 flex items-center justify-between mb-0.5 whitespace-nowrap">
                 <label class="text-[11px] font-semibold text-slate-700">Storage Location</label>
-                <button type="button" @click="openWebcamScanner('location_field')" class="text-[11px] text-[#005a9e] hover:underline font-semibold">[Scan Shelf / Crate QR]</button>
+                <button type="button" @click="openWebcamScanner('location_field')" title="Scan Shelf or Crate QR Label" class="text-[11px] text-[#005a9e] hover:underline font-semibold">[Scan QR]</button>
               </div>
               <select x-model="itemForm.location_id" @change="onStorageLocationChange()" class="w-full rms-input">
                 <option value="">— Unassigned —</option>
@@ -2327,7 +2327,9 @@
               </select>
             </div>
             <div class="relative" @click.away="binDropdownOpen = false">
-              <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">Bin / Compartment (Child of Location)</label>
+              <div class="h-5 flex items-center mb-0.5 whitespace-nowrap">
+                <label class="block text-[11px] font-semibold text-slate-700 truncate">Bin / Compartment (Child of Location)</label>
+              </div>
               <div class="flex">
                 <input type="text"
                        x-model="itemForm.bin_detail"
