@@ -1,0 +1,17 @@
+services:
+  tiny_rms:
+    build: .
+    container_name: tiny_rms
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+      - "8443:8443"
+    environment:
+      - TINY_RMS_DATA_DIR=/data
+      - TINY_RMS_SECRET_KEY=change-this-secret-key-on-truenas
+      - TINY_RMS_ADMIN_USER=admin
+      - TINY_RMS_ADMIN_PASSWORD=admin123
+      - TINY_RMS_SEED_DEMO=false
+    volumes:
+      # On TrueNAS SCALE, replace ./data with your host dataset path, e.g. /mnt/tank/apps/tiny_rms:/data
+      - ./data:/data

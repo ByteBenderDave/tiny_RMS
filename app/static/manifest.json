@@ -1,0 +1,11 @@
+{
+  "name": "tiny_RMS Mobile Scanner & Inventory",
+  "short_name": "tiny_RMS",
+  "description": "Smartphone QR/Barcode Scanner & Inventory Companion for tiny_RMS",
+  "start_url": "/mobile",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#003e70",
+  "theme_color": "#005a9e",
+  "orientation": "portrait-primary"
+}
