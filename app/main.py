@@ -819,30 +819,15 @@ def validate_unique_location_name(
             detail=f"Child bin/location '{clean}' cannot have the same name as its parent '{by_id[parent_id].name}'.",
         )
 
-    q_loc = db.query(Location).filter(func.lower(Location.name) == clean.lower())
+    q_loc = db.query(Location).filter(
+        func.lower(Location.name) == clean.lower(),
+        Location.parent_id == parent_id,
+    )
     if exclude_loc_id is not None:
         q_loc = q_loc.filter(Location.id != exclude_loc_id)
     conflict_loc = q_loc.first()
     if conflict_loc:
-        if conflict_loc.parent_id == parent_id:
-            raise HTTPException(status_code=400, detail=f"Location '{clean}' already exists in '{target_parent_label}'.")
-        other_parent = get_full_path(conflict_loc.parent_id) if conflict_loc.parent_id else "Root"
-        raise HTTPException(
-            status_code=400,
-            detail=f"Location/Bin '{clean}' already belongs to '{other_parent}' and cannot also exist in '{target_parent_label}'.",
-        )
-
-    conflict_item = (
-        db.query(Item)
-        .filter(func.lower(Item.bin_detail) == clean.lower(), Item.location_id != parent_id)
-        .first()
-    )
-    if conflict_item:
-        other_parent = get_full_path(conflict_item.location_id) or "Unassigned"
-        raise HTTPException(
-            status_code=400,
-            detail=f"Bin/Compartment '{clean}' already belongs to '{other_parent}' and cannot also exist in '{target_parent_label}'.",
-        )
+        raise HTTPException(status_code=400, detail=f"Location '{clean}' already exists in '{target_parent_label}'.")
 
 
 def validate_and_sync_bin_child(
@@ -871,35 +856,7 @@ def validate_and_sync_bin_child(
             detail=f"Bin/Compartment '{clean_bin}' cannot have the same name as its parent Storage Location.",
         )
 
-    # 1. Check if another Location with this name exists under a DIFFERENT parent
-    conflict_loc = (
-        db.query(Location)
-        .filter(func.lower(Location.name) == clean_bin.lower(), Location.parent_id != parent_loc_id)
-        .first()
-    )
-    if conflict_loc:
-        other_parent = get_full_path(conflict_loc.parent_id) if conflict_loc.parent_id else "Root"
-        raise HTTPException(
-            status_code=400,
-            detail=f"Bin/Compartment '{clean_bin}' already belongs to '{other_parent}' and cannot also be in '{get_full_path(parent_loc_id)}'.",
-        )
-
-    # 2. Check if another Item uses this bin name under a DIFFERENT Storage Location
-    q_item = db.query(Item).filter(
-        func.lower(Item.bin_detail) == clean_bin.lower(),
-        Item.location_id != parent_loc_id,
-    )
-    if exclude_item_id is not None:
-        q_item = q_item.filter(Item.id != exclude_item_id)
-    conflict_item = q_item.first()
-    if conflict_item:
-        other_parent = get_full_path(conflict_item.location_id) or "Unassigned"
-        raise HTTPException(
-            status_code=400,
-            detail=f"Bin/Compartment '{clean_bin}' already belongs to '{other_parent}' and cannot also be in '{get_full_path(parent_loc_id)}'.",
-        )
-
-    # 3. Ensure this Bin/Compartment exists as a real child Location under parent_loc_id
+    # Ensure this Bin/Compartment exists as a real child Location under parent_loc_id
     existing_child = (
         db.query(Location)
         .filter(

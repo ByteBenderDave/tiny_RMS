@@ -510,22 +510,22 @@ def test_bin_is_strict_child_of_storage_location():
     assert len(c01_items) == 1
     assert c01_items[0]["name"] == "M4 Hex Nut"
 
-    # 3. Attempting to use crate C01 inside Shelf2 must be rejected (400)
-    bad_art = client.post(
-        "/api/items",
-        headers=headers,
-        json={"name": "M5 Washer", "location_id": shelf2["id"], "bin_detail": "C01", "quantity_total": 20},
-    )
-    assert bad_art.status_code == 400
-    assert "Shelf1" in bad_art.json()["detail"]
-
-    # 4. Attempting to create a child location named C01 under Shelf2 must also be rejected (400)
-    bad_child = client.post(
+    # 3. Creating a child bin C01 under a DIFFERENT parent (Shelf2 / C01) is allowed and scoped independently
+    s2_c01 = client.post(
         "/api/locations",
         headers=headers,
         json={"name": "C01", "parent_id": shelf2["id"]},
     )
-    assert bad_child.status_code == 400
+    assert s2_c01.status_code == 201
+    assert s2_c01.json()["full_path"] == "Shelf2 / C01"
+
+    # 4. Creating a duplicate child location named C01 under the SAME parent (Shelf1) must be rejected (400)
+    dup_child = client.post(
+        "/api/locations",
+        headers=headers,
+        json={"name": "C01", "parent_id": shelf1["id"]},
+    )
+    assert dup_child.status_code == 400
 
 
 def test_qr_scan_shelf_and_crate_opens_location_and_contained_items():
