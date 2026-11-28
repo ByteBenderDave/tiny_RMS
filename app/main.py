@@ -419,7 +419,7 @@ def serialize_item(
             -l.delta for l in (item.stock_logs or []) if (l.movement_type or "") == "SCRAP" and l.delta < 0
         )
 
-        # 1. Where-Used: Projects & finished items where this article was used / planned
+        # 1. Where-Used: Projects & finished items where this item was used / planned
         sorted_pis = sorted(
             [p for p in pi_list if p.project is not None],
             key=lambda p: (p.consumed_at or p.project.updated_at or p.project.created_at),
@@ -1248,10 +1248,10 @@ def purge_items_batch(
 ):
     unique_ids = list({int(i) for i in req.item_ids if i})
     if not unique_ids:
-        raise HTTPException(status_code=400, detail="No articles selected for deletion")
+        raise HTTPException(status_code=400, detail="No items selected for deletion")
     found = db.query(Item).filter(Item.id.in_(unique_ids)).all()
     if not found:
-        raise HTTPException(status_code=404, detail="Selected articles not found")
+        raise HTTPException(status_code=404, detail="Selected items not found")
     deleted_ids = [it.id for it in found]
     for it in found:
         _purge_single_item(it, db)
@@ -1343,7 +1343,7 @@ def adjust_item_stock(
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
     if not item.track_stock:
-        raise HTTPException(status_code=400, detail="Stock tracking is disabled for this article")
+        raise HTTPException(status_code=400, detail="Stock tracking is disabled for this item")
     old_qty = item.quantity_total
     if req.mode == "set":
         if req.amount < 0:
@@ -1414,7 +1414,7 @@ def book_stock_movement(
             old_path = f"{old_path} [{item.bin_detail}]"
         synced_bin = validate_and_sync_bin_child(db, req.location_id, req.bin_detail, exclude_item_id=item.id)
         if item.location_id == req.location_id and (item.bin_detail or "").lower() == synced_bin.lower():
-            raise HTTPException(status_code=400, detail="Article is already stored in this location")
+            raise HTTPException(status_code=400, detail="Item is already stored in this location")
         item.location_id = req.location_id
         item.bin_detail = synced_bin
         db.flush()
@@ -1435,7 +1435,7 @@ def book_stock_movement(
         )
     else:
         if not item.track_stock:
-            raise HTTPException(status_code=400, detail="Stock tracking is disabled for this article")
+            raise HTTPException(status_code=400, detail="Stock tracking is disabled for this item")
         if mtype == "CORRECTION":
             delta = req.quantity - item.quantity_total
             if delta == 0:
@@ -1508,7 +1508,7 @@ def get_global_stock_ledger(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Global Stock Movement Ledger across all articles."""
+    """Global Stock Movement Ledger across all items."""
     query = db.query(StockLog)
     if movement_type and movement_type.strip() and movement_type.upper() != "ALL":
         m_up = movement_type.strip().upper()
@@ -2462,8 +2462,8 @@ def render_thermal_label_png(
     f_sub = _load_thermal_font(13 if compact else 15, bold=True)
     f_path = _load_thermal_font(12 if compact else 14, bold=False)
 
-    # Inverted Black Badge Header: [STORAGE BIN] or [ARTICLE]
-    badge_text = "STORAGE BIN" if label_type == "location" else "ARTICLE"
+    # Inverted Black Badge Header: [STORAGE BIN] or [ITEM]
+    badge_text = "STORAGE BIN" if label_type == "location" else "ITEM"
     bb = draw.textbbox((0, 0), badge_text, font=f_badge)
     bw = (bb[2] - bb[0]) + 10
     bh = (bb[3] - bb[1]) + 6
@@ -3784,7 +3784,7 @@ async def import_items_csv(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Bulk-imports articles from a CSV file (matching/auto-creating Categories and Storage Locations/Bins)."""
+    """Bulk-imports items from a CSV file (matching/auto-creating Categories and Storage Locations/Bins)."""
     raw_bytes = await file.read()
     try:
         text_content = raw_bytes.decode("utf-8-sig")
@@ -4465,7 +4465,7 @@ def get_ai_openapi_spec(request: Request):
         "info": {
             "title": "tiny_RMS Cloud AI Vision & Inventory Interface",
             "version": "1.0.0",
-            "description": "Interface for Cloud AI agents to inspect warehouse context, digest photos of items, count quantities, create articles with pictures, and manage stock on the tiny_RMS homeserver.",
+            "description": "Interface for Cloud AI agents to inspect warehouse context, digest photos of items, count quantities, create items with pictures, and manage stock on the tiny_RMS homeserver.",
         },
         "servers": [{"url": base_url}],
         "components": {
@@ -4482,7 +4482,7 @@ def get_ai_openapi_spec(request: Request):
                     "type": "object",
                     "required": ["name", "quantity_total"],
                     "properties": {
-                        "name": {"type": "string", "description": "Identified article name / designation"},
+                        "name": {"type": "string", "description": "Identified item name / designation"},
                         "quantity_total": {"type": "integer", "description": "Counted number of items visible in the photo"},
                         "sku_mpn": {"type": "string", "description": "Manufacturer Part Number or marking read from the component"},
                         "description": {"type": "string", "description": "Short description and visual notes"},
@@ -4508,7 +4508,7 @@ def get_ai_openapi_spec(request: Request):
             "/api/ai/context": {
                 "get": {
                     "operationId": "getWarehouseContext",
-                    "summary": "List existing categories, storage locations/bins, and articles",
+                    "summary": "List existing categories, storage locations/bins, and items",
                     "responses": {"200": {"description": "Current warehouse snapshot"}},
                 }
             },
@@ -4536,7 +4536,7 @@ def get_ai_openapi_spec(request: Request):
                             }
                         },
                     },
-                    "responses": {"201": {"description": "Created or updated article records"}},
+                    "responses": {"201": {"description": "Created or updated item records"}},
                 }
             },
             "/api/ai/items/{item_id}": {

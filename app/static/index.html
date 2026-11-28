@@ -313,7 +313,7 @@
           <span class="text-[11px] text-blue-100 mr-1.5">Quick Find:</span>
           <input type="text" x-model="filters.q"
                  @input.debounce.250ms="activeTab = 'inventory'; loadItems()"
-                 placeholder="Article No., Designation, Spec..."
+                 placeholder="Item No., Designation, Spec..."
                  class="w-56 h-[22px] px-2 text-xs text-slate-900 bg-white border border-[#00294d] focus:outline-none"
                  style="border-radius: 1px;" />
           <button x-show="filters.q" @click="filters.q = ''; loadItems()"
@@ -369,7 +369,7 @@
                 : 'bg-[#ced6df] text-slate-700 hover:bg-[#e6ebf0] pb-[4px]'"
               class="px-3.5 pt-1 text-xs border-x border-t border-[#b8c2cc] flex items-center gap-1.5"
               style="border-radius: 2px 2px 0 0;">
-        <span>Article Master</span>
+        <span>Item Master</span>
         <span class="text-[10px] text-slate-500 font-normal" x-text="`(${dashboard.total_items || 0})`"></span>
       </button>
 
@@ -467,7 +467,7 @@
 
         <button @click="toolbarDelete()"
                 :disabled="(activeTab === 'locations' && !selectedLocation) || (activeTab === 'projects' && !activeProject) || activeTab === 'inventory' || activeTab === 'restock' || activeTab === 'labels' || activeTab === 'purge'"
-                class="rms-tb-btn" title="Delete Selected Location or Order (Use System Administration -> Delete / Purge Articles to delete articles)">
+                class="rms-tb-btn" title="Delete Selected Location or Order (Use System Administration -> Delete / Purge Items to delete items)">
           <span class="text-red-700 font-bold">×</span>
           <span>Delete</span>
         </button>
@@ -479,8 +479,8 @@
           <span>Refresh</span>
         </button>
 
-        <button @click="openCategoryModal()" class="rms-tb-btn" title="Manage Article Categories">
-          <span>Article Categories</span>
+        <button @click="openCategoryModal()" class="rms-tb-btn" title="Manage Item Categories">
+          <span>Item Categories</span>
         </button>
 
         <div class="h-4 w-[1px] bg-[#c2c9d1] mx-1.5"></div>
@@ -501,7 +501,7 @@
 
         <button @click="openMovementModal(detailItem)"
                 :disabled="activeTab !== 'inventory' || !detailItem"
-                class="rms-tb-btn" title="Move Stock (Scrap, Receipt, Correction, Transfer) for Selected Article">
+                class="rms-tb-btn" title="Move Stock (Scrap, Receipt, Correction, Transfer) for Selected Item">
           <svg class="w-3.5 h-3.5 text-[#005a9e]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 16l-4-4 4-4M3 12h12M17 8l4 4-4 4"/></svg>
           <span>Move Stock</span>
         </button>
@@ -551,12 +551,12 @@
               <div @click="activeTab = 'inventory'; filters.location_id = ''; loadItems()"
                    :class="activeTab === 'inventory' && !filters.location_id ? 'bg-[#cfe6fc] text-[#003e70] font-semibold border border-[#91c2f2]' : 'hover:bg-[#e8eff7] text-slate-700 border border-transparent'"
                    class="px-2 py-1 cursor-pointer flex items-center justify-between" style="border-radius: 2px;">
-                <span>Article Master (All)</span>
+                <span>Item Master (All)</span>
                 <span class="text-[10px] text-slate-500" x-text="dashboard.total_items || 0"></span>
               </div>
               <div @click="openCategoryModal()"
                    class="px-2 py-1 cursor-pointer hover:bg-[#e8eff7] text-slate-700 flex items-center justify-between">
-                <span>Article Categories</span>
+                <span>Item Categories</span>
                 <span class="text-[10px] text-slate-500" x-text="categories.length"></span>
               </div>
             </div>
@@ -653,7 +653,7 @@
               <div @click="openPurgeMenu()"
                    :class="activeTab === 'purge' ? 'bg-[#fee2e2] text-red-900 font-semibold border border-red-400' : 'hover:bg-[#e8eff7] text-slate-700 border border-transparent'"
                    class="px-2 py-1 cursor-pointer flex items-center justify-between" style="border-radius: 2px;">
-                <span>Delete / Purge Articles</span>
+                <span>Delete / Purge Items</span>
               </div>
               <div @click="openUserModal()"
                    class="px-2 py-1 cursor-pointer hover:bg-[#e8eff7] text-slate-700">
@@ -668,7 +668,7 @@
       <main class="flex-1 flex flex-col overflow-hidden bg-[#ebedf0]">
 
         <!-- =============================================================== -->
-        <!-- VIEW 1: ARTICLE MASTER (SPLIT GRID + SUB-TABS DETAIL PANE)      -->
+        <!-- VIEW 1: ITEM MASTER (SPLIT GRID + SUB-TABS DETAIL PANE)      -->
         <!-- =============================================================== -->
         <div x-show="activeTab === 'inventory'" class="flex-1 flex flex-col overflow-hidden no-print">
 
@@ -727,7 +727,7 @@
             </div>
             <div class="flex items-center gap-1.5">
               <button @click="openNewArticleInActiveLocation()" class="rms-btn-primary py-0.5 px-2.5 text-[11px]">
-                + Add Article Here
+                + Add Item Here
               </button>
               <button @click="clearLocationView()" class="rms-btn py-0.5 px-2 text-[11px]">
                 Show All Locations
@@ -735,7 +735,7 @@
             </div>
           </div>
 
-          <!-- Upper Pane: Dense Article Results Grid -->
+          <!-- Upper Pane: Dense Item Results Grid -->
           <div x-show="!detailMaximized || !detailItem"
                :class="detailItem ? 'h-[45%]' : 'flex-1'"
                class="overflow-auto bg-white border-b border-[#9aa5b1]">
@@ -743,8 +743,8 @@
               <thead>
                 <tr>
                   <th class="w-8 text-center">St.</th>
-                  <th class="w-36">Article No. / MPN</th>
-                  <th>Designation / Article Name</th>
+                  <th class="w-36">Item No. / MPN</th>
+                  <th>Designation / Item Name</th>
                   <th class="w-40">Category</th>
                   <th>Storage Location</th>
                   <th class="w-28">Bin / Slot</th>
@@ -760,7 +760,7 @@
                 <template x-if="items.length === 0">
                   <tr>
                     <td colspan="12" class="py-8 text-center text-slate-500">
-                      No articles found matching selection criteria. Click <b>+ New</b> in the toolbar to create an article record.
+                      No items found matching selection criteria. Click <b>+ New</b> in the toolbar to create an item record.
                     </td>
                   </tr>
                 </template>
@@ -837,7 +837,7 @@
             </table>
           </div>
 
-          <!-- Lower Pane: Docked Article Detail Pane with Sub-Tabs -->
+          <!-- Lower Pane: Docked Item Detail Pane with Sub-Tabs -->
           <div x-show="detailItem" class="flex-1 flex flex-col overflow-hidden bg-[#f4f6f9] select-text">
             <!-- Sub-Tab Bar -->
             <div class="bg-[#dfe5ec] border-b border-[#b8c2cc] px-2 pt-1 flex items-center justify-between flex-shrink-0">
@@ -890,13 +890,13 @@
               </div>
             </div>
 
-            <!-- SUB-TAB 1: MASTER DATA (4-Panel Detail Layout with Article Picture) -->
+            <!-- SUB-TAB 1: MASTER DATA (4-Panel Detail Layout with Item Picture) -->
             <div x-show="detailSubTab === 'master'" class="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-12 gap-4">
               <!-- Column 1: Identification -->
               <div class="md:col-span-4 bg-white border border-[#c2c9d1] p-3 space-y-2">
-                <div class="text-[11px] font-bold text-[#003e70] uppercase border-b border-[#e2e7ec] pb-1 mb-2">Article Identification</div>
+                <div class="text-[11px] font-bold text-[#003e70] uppercase border-b border-[#e2e7ec] pb-1 mb-2">Item Identification</div>
                 <div class="grid grid-cols-3 items-center gap-2">
-                  <span class="text-slate-500">Article No. / MPN:</span>
+                  <span class="text-slate-500">Item No. / MPN:</span>
                   <span class="col-span-2 font-mono font-bold text-[#003e70]" x-text="detailItem?.sku_mpn || `ART-${String(detailItem?.id || '').padStart(4, '0')}`"></span>
                 </div>
                 <div class="grid grid-cols-3 items-center gap-2">
@@ -956,10 +956,10 @@
                 </div>
               </div>
 
-              <!-- Column 3: Article Picture -->
+              <!-- Column 3: Item Picture -->
               <div class="md:col-span-3 bg-white border border-[#c2c9d1] p-3 flex flex-col">
                 <div class="flex items-center justify-between border-b border-[#e2e7ec] pb-1 mb-2">
-                  <span class="text-[11px] font-bold text-[#003e70] uppercase">Article Picture</span>
+                  <span class="text-[11px] font-bold text-[#003e70] uppercase">Item Picture</span>
                   <span x-show="detailItem?.has_image && detailItem?.image_size"
                         class="text-[10px] font-mono text-slate-500"
                         x-text="`${Math.max(1, Math.round((detailItem?.image_size || 0) / 1024))} KB`"></span>
@@ -1073,7 +1073,7 @@
                     <table class="rms-table">
                       <thead>
                         <tr>
-                          <th class="w-36">Article No. / MPN</th>
+                          <th class="w-36">Item No. / MPN</th>
                           <th>Material / Component Designation</th>
                           <th>Storage Location</th>
                           <th class="w-28 text-right">Qty in Item</th>
@@ -1104,7 +1104,7 @@
               <!-- Section B: Where-Used History -->
               <div class="bg-white border border-[#c2c9d1]">
                 <div class="px-3 py-2 bg-[#eef1f5] border-b border-[#c2c9d1] flex items-center justify-between">
-                  <span class="font-bold text-[11px] text-[#003e70] uppercase">Where-Used — Projects &amp; Finished Assemblies Containing This Article</span>
+                  <span class="font-bold text-[11px] text-[#003e70] uppercase">Where-Used — Projects &amp; Finished Assemblies Containing This Item</span>
                 </div>
                 <table class="rms-table">
                   <thead>
@@ -1121,7 +1121,7 @@
                   <tbody>
                     <template x-if="!detailItem?.used_in || detailItem.used_in.length === 0">
                       <tr>
-                        <td colspan="7" class="py-6 text-center text-slate-500">This article has not been used in any project or assembly yet.</td>
+                        <td colspan="7" class="py-6 text-center text-slate-500">This item has not been used in any project or assembly yet.</td>
                       </tr>
                     </template>
                     <template x-for="u in (detailItem?.used_in || [])" :key="u.project_id">
@@ -1303,7 +1303,7 @@
         <div x-show="activeTab === 'locations'" class="flex-1 flex flex-col overflow-hidden no-print">
           <div class="bg-[#f4f6f9] border-b border-[#b8c2cc] px-3 py-2 flex items-center justify-between">
             <div class="text-xs text-slate-700">
-              <b>Warehouse &amp; Storage Hierarchy</b> — Select a row to add child bins, edit, or print QR bin tags. Double-click to view stored articles.
+              <b>Warehouse &amp; Storage Hierarchy</b> — Select a row to add child bins, edit, or print QR bin tags. Double-click to view stored items.
             </div>
             <div class="flex items-center gap-2">
               <button @click="openLocationForm(null, selectedLocation ? selectedLocation.id : '')" class="rms-btn-primary">
@@ -1319,7 +1319,7 @@
                   <th class="w-20">Loc. ID</th>
                   <th>Hierarchical Storage Path</th>
                   <th>Description / Remarks</th>
-                  <th class="w-32 text-right">Direct Articles</th>
+                  <th class="w-32 text-right">Direct Items</th>
                   <th class="w-32 text-right">Subtree Total</th>
                   <th class="w-60 text-right">Actions</th>
                 </tr>
@@ -1477,7 +1477,7 @@
                     <button x-show="activeProject.status === 'COMPLETED' && !activeProject.produced_item"
                             @click="openCompleteProjectModal(activeProject, true)"
                             class="rms-btn-primary">
-                      + Add Finished Project as Article
+                      + Add Finished Project as Item
                     </button>
                     <button @click="cloneProject(activeProject)" class="rms-btn font-semibold text-[#003e70]" title="Duplicate this project and BOM to build another one">
                       Clone / Build Again
@@ -1494,7 +1494,7 @@
                   </div>
                 </div>
 
-                <!-- Produced / Finished Project Article Banner -->
+                <!-- Produced / Finished Project Item Banner -->
                 <div x-show="activeProject.produced_item"
                      class="px-3 py-1.5 bg-[#e6f0fa] border-b border-[#91c2f2] flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div class="flex items-center gap-2">
@@ -1519,7 +1519,7 @@
                      x-data="{ selectedItem: '', qty: 1, notes: '' }">
                   <span class="text-[11px] font-bold text-[#003e70] uppercase">Add Position:</span>
                   <select x-model="selectedItem" class="rms-input flex-1 min-w-[220px]">
-                    <option value="">-- Select Article from Master --</option>
+                    <option value="">-- Select Item from Master --</option>
                     <template x-for="it in items" :key="it.id">
                       <option :value="it.id"
                               x-text="`${it.sku_mpn || 'ART-' + it.id} | ${it.name} (${it.track_stock === false ? 'Loc. Only' : it.quantity_available + ' avail'})`"></option>
@@ -1548,7 +1548,7 @@
                       <tr>
                         <th class="w-12 text-center">Pos.</th>
                         <th class="w-8 text-center">St.</th>
-                        <th class="w-36">Article No.</th>
+                        <th class="w-36">Item No.</th>
                         <th>Designation</th>
                         <th>Storage Location / Bin</th>
                         <th class="w-24 text-right">Req. Qty</th>
@@ -1628,7 +1628,7 @@
               <thead>
                 <tr>
                   <th class="w-8 text-center">St.</th>
-                  <th class="w-36">Article No.</th>
+                  <th class="w-36">Item No.</th>
                   <th>Designation</th>
                   <th class="w-24 text-right">Physical</th>
                   <th class="w-36 text-right">Reserved + Draft</th>
@@ -1642,7 +1642,7 @@
                 <template x-if="restockList.length === 0">
                   <tr>
                     <td colspan="9" class="py-10 text-center text-emerald-800 font-semibold">
-                      No purchasing shortages detected. All stock-tracked articles cover minimum thresholds and BOM demands.
+                      No purchasing shortages detected. All stock-tracked items cover minimum thresholds and BOM demands.
                     </td>
                   </tr>
                 </template>
@@ -1711,7 +1711,7 @@
           <div class="bg-[#eef4fa] border-b border-[#c5d7eb] px-3 py-1.5 text-[11px] text-[#003e70] flex flex-wrap items-center justify-between gap-2 no-print">
             <div>
               <b>Phomemo M110 Tips:</b>
-              1) On phone/tablet (`https://&lt;server-ip&gt;:8443/mobile`), tap <b>Share Sticker PNG</b> on any article or location to open directly in the <b>Phomemo / Print Master</b> app.
+              1) On phone/tablet (`https://&lt;server-ip&gt;:8443/mobile`), tap <b>Share Sticker PNG</b> on any item or location to open directly in the <b>Phomemo / Print Master</b> app.
               2) In Chrome/Edge, click <b>Bluetooth Print (BLE)</b> to stream 1-bit raster (`203 DPI`) straight to the printer, or use <b>Download 203-DPI PNG(s)</b>.
             </div>
             <span class="font-mono text-[10px] bg-white px-2 py-0.5 border border-[#b8c2cc]"
@@ -1721,7 +1721,7 @@
           <div class="flex-1 overflow-y-auto p-4 bg-white">
             <template x-if="labelQueue.length === 0">
               <div class="py-12 text-center text-slate-500 no-print">
-                Label print queue is empty. Select an article or storage location and click <b>Queue QR Label</b> in the toolbar.
+                Label print queue is empty. Select an item or storage location and click <b>Queue QR Label</b> in the toolbar.
               </div>
             </template>
 
@@ -1759,7 +1759,7 @@
                            class="object-contain flex-shrink-0" />
                       <div class="min-w-0 flex-1">
                         <div class="text-[10px] font-bold uppercase px-1 bg-slate-200 text-slate-800 inline-block border border-slate-400"
-                             x-text="lbl.type === 'location' ? 'STORAGE BIN' : 'ARTICLE'"></div>
+                             x-text="lbl.type === 'location' ? 'STORAGE BIN' : 'ITEM'"></div>
                         <div class="font-bold text-xs truncate mt-0.5" x-text="lbl.title"></div>
                         <div class="text-[11px] font-mono text-slate-700 truncate" x-text="lbl.subtitle"></div>
                         <div class="text-[10px] text-slate-600 truncate mt-0.5" x-text="lbl.path"></div>
@@ -1800,7 +1800,7 @@
                 <option value="CHECKOUT">Check-Out / Check-In</option>
               </select>
               <input type="text" x-model="ledgerFilter.q" @input.debounce.250ms="loadGlobalLogs()"
-                     placeholder="Filter by article, MPN, reason, project..."
+                     placeholder="Filter by item, MPN, reason, project..."
                      class="rms-input w-64" />
             </div>
             <button @click="loadGlobalLogs()" class="rms-btn">Refresh Ledger</button>
@@ -1812,8 +1812,8 @@
                 <tr>
                   <th class="w-40">Timestamp</th>
                   <th class="w-32">Movement Type</th>
-                  <th class="w-32">Article No.</th>
-                  <th>Article Designation</th>
+                  <th class="w-32">Item No.</th>
+                  <th>Item Designation</th>
                   <th class="w-28 text-right">Qty Change</th>
                   <th>Posting Text / Reason</th>
                   <th class="w-44">Related Project</th>
@@ -1868,7 +1868,7 @@
                 1. Full SQLite Database Backup &amp; Restore
               </div>
               <p class="text-xs text-slate-600">
-                Because <code>tiny_RMS</code> stores all article master pictures and PDF datasheets directly inside the SQLite database, a single <code>.db</code> backup file contains 100% of your inventory, photos, documents, projects, and stock history.
+                Because <code>tiny_RMS</code> stores all item master pictures and PDF datasheets directly inside the SQLite database, a single <code>.db</code> backup file contains 100% of your inventory, photos, documents, projects, and stock history.
               </p>
               <div class="flex flex-wrap items-center gap-2 pt-1">
                 <a href="/api/admin/backup" class="rms-btn-primary py-1.5 px-3 inline-block">
@@ -1887,17 +1887,17 @@
                 2. CSV Spreadsheet Export &amp; Bulk Import
               </div>
               <p class="text-xs text-slate-600">
-                Export your Article Master or Disposition / Restock list to UTF-8 CSV (compatible with Excel, LibreOffice, Mouser, DigiKey, and LCSC BOM tools), or bulk-import articles from a CSV file.
+                Export your Item Master or Disposition / Restock list to UTF-8 CSV (compatible with Excel, LibreOffice, Mouser, DigiKey, and LCSC BOM tools), or bulk-import items from a CSV file.
               </p>
               <div class="flex flex-wrap items-center gap-2 pt-1">
                 <a href="/api/export/items.csv" class="rms-btn-primary py-1.5 px-3 inline-block">
-                  Export All Articles (.csv)
+                  Export All Items (.csv)
                 </a>
                 <a href="/api/export/restock.csv" class="rms-btn py-1.5 px-3 inline-block">
                   Export Restock List (.csv)
                 </a>
                 <label class="rms-btn py-1.5 px-3 cursor-pointer font-semibold text-[#003e70]">
-                  + Import Articles from CSV
+                  + Import Items from CSV
                   <input type="file" accept=".csv,text/csv" class="hidden" @change="importCsvFile($event)" />
                 </label>
               </div>
@@ -1909,15 +1909,15 @@
         </div>
 
         <!-- =============================================================== -->
-        <!-- VIEW 6: SYSTEM ADMINISTRATION — DELETE / PURGE ARTICLES MENU    -->
+        <!-- VIEW 6: SYSTEM ADMINISTRATION — DELETE / PURGE ITEMS MENU    -->
         <!-- =============================================================== -->
         <div x-show="activeTab === 'purge'" class="flex-1 flex flex-col overflow-hidden no-print select-text">
           <!-- Warning & Filter Header -->
           <div class="bg-[#fef2f2] border-b border-red-300 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="text-xs font-bold text-red-900 uppercase tracking-wide">System Administration — Article Deletion &amp; Duplicate Cleanup Menu</div>
+              <div class="text-xs font-bold text-red-900 uppercase tracking-wide">System Administration — Item Deletion &amp; Duplicate Cleanup Menu</div>
               <div class="text-[11px] text-red-800">
-                Dedicated maintenance view for permanently deleting duplicate or obsolete articles from the database. Normal views have article deletion disabled to prevent accidental removal.
+                Dedicated maintenance view for permanently deleting duplicate or obsolete items from the database. Normal views have item deletion disabled to prevent accidental removal.
               </div>
             </div>
             <button @click="activeTab = 'inventory'" class="rms-btn">Exit Purge Menu</button>
@@ -1926,7 +1926,7 @@
           <!-- Search, Duplicate Filter & Two-Step Safety Execution Bar -->
           <div class="bg-[#f4f6f9] border-b border-[#b8c2cc] px-3 py-2 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2.5">
-              <span class="text-[11px] font-bold text-[#003e70] uppercase">Filter Articles:</span>
+              <span class="text-[11px] font-bold text-[#003e70] uppercase">Filter Items:</span>
               <input type="text" x-model="purgeSearch"
                      placeholder="Filter by name, MPN, location, ID..."
                      class="rms-input w-64" />
@@ -1964,8 +1964,8 @@
                            @change="togglePurgeSelectAllVisible()" />
                   </th>
                   <th class="w-20">ID</th>
-                  <th class="w-36">Article No. / MPN</th>
-                  <th>Designation / Article Name</th>
+                  <th class="w-36">Item No. / MPN</th>
+                  <th>Designation / Item Name</th>
                   <th class="w-40">Duplicate / BOM Flag</th>
                   <th>Storage Location / Bin</th>
                   <th class="w-28 text-right">Stock Qty</th>
@@ -1976,7 +1976,7 @@
                 <template x-if="getPurgeCandidateItems().length === 0">
                   <tr>
                     <td colspan="8" class="py-8 text-center text-slate-500">
-                      No matching articles found.
+                      No matching items found.
                     </td>
                   </tr>
                 </template>
@@ -2025,7 +2025,7 @@
             <div>
               <div class="text-xs font-bold text-[#003e70] uppercase tracking-wide">Cloud AI Vision &amp; Item Management Interface</div>
               <div class="text-xs text-slate-600 mt-0.5">
-                Connect any external Cloud AI (ChatGPT, Claude, Gemini, OpenWebUI, n8n) to analyze pictures of parts laying around, count how many items are visible, and create/manage articles on your TrueNAS homeserver.
+                Connect any external Cloud AI (ChatGPT, Claude, Gemini, OpenWebUI, n8n) to analyze pictures of parts laying around, count how many items are visible, and create/manage items on your TrueNAS homeserver.
               </div>
             </div>
             <button @click="loadAiPromptInfo(); loadAiKeys()" class="rms-btn">Refresh AI Context</button>
@@ -2046,7 +2046,7 @@
                 <div class="bg-[#f4f6f9] border border-[#d5dce3] p-2.5 space-y-1 text-[11.5px] text-slate-700">
                   <div><b>Step A:</b> Select/snap your item picture below and click <b>Copy Cloud AI Vision Prompt</b> above.</div>
                   <div><b>Step B:</b> Send the photo + prompt to your Cloud AI (ChatGPT, Claude, Gemini). It will identify the item(s) and count how many are in the picture.</div>
-                  <div><b>Step C:</b> If your Cloud AI isn't directly connected via API Key yet, paste its JSON reply below and click <b>Import &amp; Create Article(s)</b> — the photo you selected here will be resized to &le;1 MB and attached automatically!</div>
+                  <div><b>Step C:</b> If your Cloud AI isn't directly connected via API Key yet, paste its JSON reply below and click <b>Import &amp; Create Item(s)</b> — the photo you selected here will be resized to &le;1 MB and attached automatically!</div>
                 </div>
 
                 <!-- Attach Photo for Master Data -->
@@ -2112,7 +2112,7 @@
                 <div class="flex items-center justify-between pt-1">
                   <button type="button" @click="aiBridgeJson = ''" class="rms-btn">Clear</button>
                   <button type="button" @click="importFromAiJson()" class="rms-btn-primary py-1.5 px-4">
-                    Import &amp; Create Article(s)
+                    Import &amp; Create Item(s)
                   </button>
                 </div>
 
@@ -2248,7 +2248,7 @@
           <span class="status-dot status-dot-green"></span>
           <span>Ready</span>
         </span>
-        <span class="border-l border-[#b8c2cc] pl-3">Articles: <b x-text="dashboard.total_items || 0"></b></span>
+        <span class="border-l border-[#b8c2cc] pl-3">Items: <b x-text="dashboard.total_items || 0"></b></span>
         <span class="border-l border-[#b8c2cc] pl-3">Stock Units: <b x-text="dashboard.total_units || 0"></b></span>
         <span class="border-l border-[#b8c2cc] pl-3">Reserved: <b x-text="dashboard.reserved_units || 0"></b></span>
         <span class="border-l border-[#b8c2cc] pl-3">Valuation: <b x-text="`€${Number(dashboard.total_inventory_value || 0).toFixed(2)}`"></b></span>
@@ -2267,14 +2267,14 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- DIALOG: CREATE / EDIT ARTICLE MASTER                                  -->
+  <!-- DIALOG: CREATE / EDIT ITEM MASTER                                  -->
   <!-- ===================================================================== -->
   <div x-show="showItemModal" x-cloak class="fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4 no-print select-text">
     <div class="bg-[#f4f6f9] border border-[#64748b] shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col" style="border-radius: 2px;"
          @click.away="if (!showScannerModal && !showCategoryModal && !showDeleteItemModal) closeItemModal()">
       <div class="px-3.5 py-2 text-white flex items-center justify-between"
            style="background: linear-gradient(180deg, #005a9e 0%, #003e70 100%);">
-        <span class="font-bold text-xs tracking-wide" x-text="itemForm.id ? 'Article Master — Edit Record' : 'Article Master — New Record'"></span>
+        <span class="font-bold text-xs tracking-wide" x-text="itemForm.id ? 'Item Master — Edit Record' : 'Item Master — New Record'"></span>
         <button @click="closeItemModal()" class="text-white/80 hover:text-white font-bold">✕</button>
       </div>
 
@@ -2283,12 +2283,12 @@
           <div class="text-[11px] font-bold text-[#003e70] uppercase border-b border-[#e2e7ec] pb-1">Master Data</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">Designation / Article Name *</label>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">Designation / Item Name *</label>
               <input type="text" x-model="itemForm.name" required placeholder="e.g. ESP32-S3-WROOM-1"
                      class="w-full rms-input rms-required" />
             </div>
             <div>
-              <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">Article No. / MPN / Barcode</label>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">Item No. / MPN / Barcode</label>
               <div class="flex gap-1">
                 <input type="text" x-model="itemForm.sku_mpn" placeholder="e.g. ESP32-S3-N16R8"
                        class="flex-1 rms-input font-mono" />
@@ -2304,7 +2304,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <div class="flex items-center justify-between mb-0.5">
-                <label class="text-[11px] font-semibold text-slate-700">Article Category</label>
+                <label class="text-[11px] font-semibold text-slate-700">Item Category</label>
                 <button type="button" @click="openCategoryModal()" class="text-[11px] text-[#005a9e] hover:underline font-semibold">[Manage]</button>
               </div>
               <select x-model="itemForm.category_id" class="w-full rms-input">
@@ -2378,10 +2378,10 @@
           </div>
         </div>
 
-        <!-- Article Picture (<= 1MB, Saved in DB) & Separate PDF Datasheet Upload -->
+        <!-- Item Picture (<= 1MB, Saved in DB) & Separate PDF Datasheet Upload -->
         <div class="bg-white border border-[#c2c9d1] p-3 space-y-2.5">
           <div class="flex items-center justify-between border-b border-[#e2e7ec] pb-1">
-            <span class="text-[11px] font-bold text-[#003e70] uppercase">Article Picture &amp; PDF Datasheet (Stored in Database)</span>
+            <span class="text-[11px] font-bold text-[#003e70] uppercase">Item Picture &amp; PDF Datasheet (Stored in Database)</span>
             <span class="text-[10px] text-slate-500">Pictures auto-resized to max 1 MB</span>
           </div>
 
@@ -2389,7 +2389,7 @@
             <!-- Left: Item Picture Capture / Upload -->
             <div class="border border-[#dce1e7] bg-[#f8fafc] p-2.5 space-y-2">
               <div class="flex items-center justify-between">
-                <span class="text-[11px] font-semibold text-slate-700">Article Picture (Master Data)</span>
+                <span class="text-[11px] font-semibold text-slate-700">Item Picture (Master Data)</span>
                 <span x-show="photoSizeKB > 0" class="text-[10px] font-mono text-emerald-700 font-semibold" x-text="`${photoSizeKB} KB`"></span>
               </div>
 
@@ -2454,7 +2454,7 @@
           </div>
 
           <div x-show="!itemForm.track_stock" class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1.5">
-            Stock tracking disabled: Article is managed by <b>Storage Location &amp; Documents only</b> (no quantities or low-stock disposition).
+            Stock tracking disabled: Item is managed by <b>Storage Location &amp; Documents only</b> (no quantities or low-stock disposition).
           </div>
 
           <div x-show="itemForm.track_stock" class="grid grid-cols-4 gap-3">
@@ -2626,7 +2626,7 @@
     <div class="bg-[#f4f6f9] border border-[#64748b] shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col" style="border-radius: 2px;" @click.away="showCompleteProjectModal = false">
       <div class="px-3.5 py-2 text-white flex items-center justify-between"
            style="background: linear-gradient(180deg, #005a9e 0%, #003e70 100%);">
-        <span class="font-bold text-xs" x-text="completeForm.already_completed ? 'Add Finished Project as Article' : `Finish Project — ${completeForm.project_name}`"></span>
+        <span class="font-bold text-xs" x-text="completeForm.already_completed ? 'Add Finished Project as Item' : `Finish Project — ${completeForm.project_name}`"></span>
         <button @click="showCompleteProjectModal = false" class="text-white/80 hover:text-white">✕</button>
       </div>
       <form @submit.prevent="submitCompleteProject()" class="p-4 overflow-y-auto space-y-3 text-xs">
@@ -2644,7 +2644,7 @@
           <label class="flex items-start gap-2 cursor-pointer">
             <input type="checkbox" x-model="completeForm.create_finished_item" :disabled="completeForm.already_completed" class="mt-0.5" />
             <div>
-              <div class="font-bold text-[#003e70]">Add finished project itself as a new Article in inventory</div>
+              <div class="font-bold text-[#003e70]">Add finished project itself as a new Item in inventory</div>
               <div class="text-[11px] text-slate-600">Links all BOM components to this finished item so you can trace what material went into it (and see from each component where it was used).</div>
             </div>
           </label>
@@ -2656,7 +2656,7 @@
                 <input type="text" x-model="completeForm.name" :required="completeForm.create_finished_item" class="w-full rms-input rms-required" />
               </div>
               <div>
-                <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">Article No. / SKU (Optional)</label>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">Item No. / SKU (Optional)</label>
                 <input type="text" x-model="completeForm.sku_mpn" placeholder="e.g. ASM-ROBOT-01" class="w-full rms-input font-mono" />
               </div>
             </div>
@@ -2704,14 +2704,14 @@
         <div class="flex justify-end gap-2 pt-2 border-t border-[#c2c9d1]">
           <button type="button" @click="showCompleteProjectModal = false" class="rms-btn">Cancel</button>
           <button type="submit" class="rms-btn-primary"
-                  x-text="completeForm.already_completed ? 'Create Finished Article' : 'Finish Project'"></button>
+                  x-text="completeForm.already_completed ? 'Create Finished Item' : 'Finish Project'"></button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- DIALOG: ARTICLE CATEGORIES MASTER                                     -->
+  <!-- DIALOG: ITEM CATEGORIES MASTER                                     -->
   <!-- ===================================================================== -->
   <div x-show="showCategoryModal" x-cloak
        @click.self="showCategoryModal = false"
@@ -2719,7 +2719,7 @@
     <div class="bg-[#f4f6f9] border border-[#64748b] shadow-2xl max-w-md w-full" style="border-radius: 2px;">
       <div class="px-3.5 py-2 text-white flex items-center justify-between"
            style="background: linear-gradient(180deg, #005a9e 0%, #003e70 100%);">
-        <span class="font-bold text-xs">Article Categories Master</span>
+        <span class="font-bold text-xs">Item Categories Master</span>
         <button type="button" @click="showCategoryModal = false" class="text-white/80 hover:text-white">✕</button>
       </div>
       <div class="p-4 space-y-3 text-xs">
@@ -2911,7 +2911,7 @@
             <button @click="webcamResult = null" class="text-slate-400 hover:text-slate-700 font-bold">×</button>
           </div>
 
-          <!-- Matched Single Article -->
+          <!-- Matched Single Item -->
           <template x-if="webcamResult?.match_type === 'item' && webcamResult.item">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -2931,7 +2931,7 @@
                   Move Stock
                 </button>
                 <button @click="openScannedItemInMaster(webcamResult.item)" class="rms-btn-primary">
-                  Open in Article Master
+                  Open in Item Master
                 </button>
               </div>
             </div>
@@ -2942,16 +2942,16 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div class="font-bold text-sm text-[#003e70]" x-text="webcamResult.full_path"></div>
-                <div class="text-slate-600" x-text="`${webcamResult.item_count} stored article(s)`"></div>
+                <div class="text-slate-600" x-text="`${webcamResult.item_count} stored item(s)`"></div>
               </div>
               <div class="flex items-center gap-2">
                 <button @click="filters.location_id = webcamResult.id; activeTab = 'inventory'; loadItems(); closeWebcamScanner()"
                         class="rms-btn-primary">
-                  Show Stored Articles
+                  Show Stored Items
                 </button>
                 <button @click="closeWebcamScanner(); filters.location_id = webcamResult.id; openItemForm()"
                         class="rms-btn">
-                  + Add Article Here
+                  + Add Item Here
                 </button>
               </div>
             </div>
@@ -2960,7 +2960,7 @@
           <!-- Multiple Matches -->
           <template x-if="webcamResult?.match_type === 'multiple_items'">
             <div class="space-y-1">
-              <div class="font-semibold text-slate-700" x-text="`Matched ${webcamResult.items.length} articles:`"></div>
+              <div class="font-semibold text-slate-700" x-text="`Matched ${webcamResult.items.length} items:`"></div>
               <template x-for="mi in webcamResult.items" :key="mi.id">
                 <div @click="openScannedItemInMaster(mi)"
                      class="px-2 py-1 border border-[#dce1e7] hover:bg-[#eaf3fc] cursor-pointer flex justify-between">
@@ -2974,9 +2974,9 @@
           <!-- Unmatched Barcode -->
           <template x-if="webcamResult?.match_type === 'none'">
             <div class="flex items-center justify-between gap-3">
-              <span class="text-slate-600">No existing article matches this barcode / MPN.</span>
+              <span class="text-slate-600">No existing item matches this barcode / MPN.</span>
               <button @click="createArticleWithWebcamCode(webcamResult.raw_code)" class="rms-btn-primary">
-                + Create Article with Code
+                + Create Item with Code
               </button>
             </div>
           </template>
@@ -2996,7 +2996,7 @@
         <button @click="showMovementModal = false" class="text-white/80 hover:text-white">✕</button>
       </div>
       <form @submit.prevent="submitMovement()" class="p-4 overflow-y-auto space-y-3 text-xs">
-        <!-- Current Article Stock Summary -->
+        <!-- Current Item Stock Summary -->
         <div class="bg-white border border-[#c2c9d1] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div class="font-mono font-semibold text-[#003e70]" x-text="movementForm.item?.sku_mpn || `ART-${String(movementForm.item?.id || '').padStart(4, '0')}`"></div>
@@ -3060,7 +3060,7 @@
                 </template>
               </datalist>
             </div>
-            <div class="sm:col-span-2 text-[11px] text-slate-500">The entire article (all stock) is moved to the new location.</div>
+            <div class="sm:col-span-2 text-[11px] text-slate-500">The entire item (all stock) is moved to the new location.</div>
           </div>
 
           <!-- Reason -->
@@ -3295,19 +3295,19 @@
     </div>
   </div>
 
-  <!-- Full-Size Article Picture Lightbox -->
+  <!-- Full-Size Item Picture Lightbox -->
   <div x-show="lightboxImageUrl" x-cloak
        @click="lightboxImageUrl = null"
        class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-6 no-print">
     <div class="bg-white border border-[#64748b] p-2 shadow-2xl max-w-3xl max-h-[90vh] flex flex-col" @click.stop>
       <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-[#dce1e7] px-1">
-        <span class="text-xs font-bold text-[#003e70]" x-text="detailItem?.name || 'Article Picture'"></span>
+        <span class="text-xs font-bold text-[#003e70]" x-text="detailItem?.name || 'Item Picture'"></span>
         <button @click="lightboxImageUrl = null" class="text-slate-500 hover:text-slate-900 font-bold text-xs px-2">Close</button>
       </div>
       <img :src="lightboxImageUrl" class="max-h-[80vh] max-w-full object-contain" />
     </div>
   </div>
 
-  <script src="/static/app.js?v=13"></script>
+  <script src="/static/app.js?v=14"></script>
 </body>
 </html>

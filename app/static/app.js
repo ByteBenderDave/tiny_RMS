@@ -786,13 +786,13 @@ function tinyRMS() {
             method: "PUT",
             body: JSON.stringify(payload),
           });
-          this.notify("Article record saved");
+          this.notify("Item record saved");
         } else {
           saved = await this.api("/api/items", {
             method: "POST",
             body: JSON.stringify(payload),
           });
-          this.notify("Article record created");
+          this.notify("Item record created");
         }
         if (saved && saved.id) {
           if (this.pendingImageBlob) {
@@ -977,7 +977,7 @@ function tinyRMS() {
         this.aiLastIngested = res.items || [];
         this.aiBridgeJson = "";
         this.clearAiBridgeImage();
-        this.notify(`AI Import complete: ${res.processed_count} article(s) created/updated`);
+        this.notify(`AI Import complete: ${res.processed_count} item(s) created/updated`);
         await this.refreshAll();
       } catch (e) {
         this.notify(e.message, "error");
@@ -1068,7 +1068,7 @@ function tinyRMS() {
         );
         this.purgeSelectedIds = [];
         this.purgeSafetyUnlocked = false;
-        this.notify(`Permanently deleted ${res.deleted_count} article(s)`);
+        this.notify(`Permanently deleted ${res.deleted_count} item(s)`);
         await this.refreshAll();
       } catch (e) {
         this.notify(e.message, "error");
@@ -1296,7 +1296,7 @@ function tinyRMS() {
           method: "POST",
           body: fd,
         });
-        this.notify(`Imported ${res.imported_count} article(s) from CSV`);
+        this.notify(`Imported ${res.imported_count} item(s) from CSV`);
         await this.refreshAll();
       } catch (e) {
         this.notify(e.message, "error");
@@ -1508,7 +1508,7 @@ function tinyRMS() {
             method: "POST",
             body: JSON.stringify(itemSpec),
           });
-          this.notify(`Created finished article "${itemSpec.name}"`);
+          this.notify(`Created finished item "${itemSpec.name}"`);
         } else {
           await this.api(`/api/projects/${f.project_id}/status`, {
             method: "POST",
@@ -1521,7 +1521,7 @@ function tinyRMS() {
           });
           this.notify(
             f.create_finished_item
-              ? `Project completed and article "${itemSpec.name}" added`
+              ? `Project completed and item "${itemSpec.name}" added`
               : "Project completed"
           );
         }
@@ -2242,7 +2242,7 @@ function tinyRMS() {
         await this.directBtPrintObject("location", targetLoc);
         return;
       }
-      this.notify("Create at least one article or location to print a test sticker", "error");
+      this.notify("Create at least one item or location to print a test sticker", "error");
     },
 
     async printQueueViaWebBluetooth() {
@@ -2303,9 +2303,9 @@ function tinyRMS() {
     // DESKTOP WEBCAM QR & BARCODE SCANNER
     // =========================================================================
     webcamContextTitle() {
-      if (this.webcamTarget === "sku_field") return "Webcam Scanner — Scan Barcode into Article No. / MPN";
+      if (this.webcamTarget === "sku_field") return "Webcam Scanner — Scan Barcode into Item No. / MPN";
       if (this.webcamTarget === "location_field") return "Webcam Scanner — Scan Storage Bin QR Label";
-      if (this.webcamTarget === "project_bom") return "Webcam Scanner — Scan Article into Order BOM";
+      if (this.webcamTarget === "project_bom") return "Webcam Scanner — Scan Item into Order BOM";
       return "Webcam QR Code & Barcode Scanner";
     },
 
@@ -2449,11 +2449,11 @@ function tinyRMS() {
       try {
         const lookup = await this.api(`/api/scan/lookup?code=${encodeURIComponent(code)}`);
 
-        // 1. If Create/Edit Article dialog is currently open and a shelf/crate QR is scanned,
-        //    automatically assign the article to that location!
+        // 1. If Create/Edit Item dialog is currently open and a shelf/crate QR is scanned,
+        //    automatically assign the item to that location!
         if ((this.showItemModal || this.webcamTarget === "location_field") && lookup.match_type === "location") {
           this.assignScannedLocationToItemForm(lookup);
-          this.notify(`Assigned article to location: ${lookup.full_path}`);
+          this.notify(`Assigned item to location: ${lookup.full_path}`);
           await this.closeWebcamScanner();
           return;
         }
@@ -2464,7 +2464,7 @@ function tinyRMS() {
           return;
         }
 
-        // 3. Scan directly into Article No. / MPN field in open Add/Edit dialog
+        // 3. Scan directly into Item No. / MPN field in open Add/Edit dialog
         if (this.webcamTarget === "sku_field") {
           if (lookup.parsed_distributor) {
             this.applyDistributorAutofill(lookup.parsed_distributor);
@@ -2488,7 +2488,7 @@ function tinyRMS() {
             );
             await this.closeWebcamScanner();
           } else {
-            this.webcamError = `No single matching article found for "${code}".`;
+            this.webcamError = `No single matching item found for "${code}".`;
           }
           return;
         }
@@ -2507,7 +2507,7 @@ function tinyRMS() {
           this.notify(`Matched: ${lookup.item.name}`);
           await this.openItemDetail(lookup.item);
         } else if (lookup.match_type === "none") {
-          this.notify("Unmatched barcode — ready to create new article");
+          this.notify("Unmatched barcode — ready to create new item");
         }
       } catch (e) {
         this.webcamError = e.message;

@@ -156,7 +156,7 @@
       <div class="flex items-center gap-1.5">
         <button @click="openItemForm()"
                 class="px-2 py-1 bg-white/15 active:bg-white/25 border border-white/25 rounded text-xs font-bold">
-          + Article
+          + Item
         </button>
         <button @click="openAiModal()"
                 class="px-2 py-1 bg-white/15 active:bg-white/25 border border-white/25 rounded text-xs font-bold">
@@ -175,7 +175,7 @@
     </header>
 
     <!-- =================================================================== -->
-    <!-- TAB 1: ARTICLES (MOBILE SEARCH & CARDS)                             -->
+    <!-- TAB 1: ITEMS (MOBILE SEARCH & CARDS)                             -->
     <!-- =================================================================== -->
     <div x-show="activeTab === 'inventory'" class="flex-1 p-3 space-y-2.5">
       <div class="bg-white border border-[#c2c9d1] rounded p-2.5 space-y-2 shadow-sm">
@@ -215,7 +215,7 @@
             <input type="checkbox" x-model="filters.low_stock_only" @change="loadItems()" class="w-4 h-4" />
             <span>Low Stock Only (<span x-text="dashboard.low_stock_count || 0"></span>)</span>
           </label>
-          <span class="text-[11px] text-slate-500" x-text="`${items.length} article(s)`"></span>
+          <span class="text-[11px] text-slate-500" x-text="`${items.length} item(s)`"></span>
         </div>
       </div>
 
@@ -233,7 +233,7 @@
         </div>
         <div class="grid grid-cols-2 gap-2 pt-1">
           <button @click="openNewArticleInActiveLocation()" class="rms-btn-primary py-2 text-xs">
-            + Add Article Here
+            + Add Item Here
           </button>
           <button @click="clearLocationView()" class="rms-btn py-2 text-xs">
             Show All Locations
@@ -241,10 +241,10 @@
         </div>
       </div>
 
-      <!-- Mobile Article Cards -->
+      <!-- Mobile Item Cards -->
       <template x-if="items.length === 0">
         <div class="bg-white border border-[#c2c9d1] rounded p-8 text-center text-sm text-slate-500">
-          No matching articles found. Tap <b>+ Article</b> above or <b>Scan</b> below.
+          No matching items found. Tap <b>+ Item</b> above or <b>Scan</b> below.
         </div>
       </template>
 
@@ -402,7 +402,7 @@
           <button @click="scanResult = null" class="text-slate-400 font-bold px-2">×</button>
         </div>
 
-        <!-- Result Type A: Matched Single Article -->
+        <!-- Result Type A: Matched Single Item -->
         <template x-if="scanResult?.match_type === 'item' && scanResult.item">
           <div class="space-y-3">
             <div>
@@ -448,24 +448,24 @@
         <template x-if="scanResult?.match_type === 'location'">
           <div class="space-y-2.5">
             <div class="font-bold text-base text-[#003e70]" x-text="scanResult.full_path"></div>
-            <div class="text-xs text-slate-600" x-text="`${scanResult.item_count} article(s) stored in this location`"></div>
+            <div class="text-xs text-slate-600" x-text="`${scanResult.item_count} item(s) stored in this location`"></div>
             <div class="grid grid-cols-2 gap-2">
               <button @click="filters.location_id = scanResult.id; switchTab('inventory'); loadItems()"
                       class="rms-btn-primary py-2.5 text-xs">
-                View Stored Articles
+                View Stored Items
               </button>
               <button @click="openItemForm(null, scanResult.id)"
                       class="rms-btn py-2.5 text-xs">
-                + Add Article Here
+                + Add Item Here
               </button>
             </div>
           </div>
         </template>
 
-        <!-- Result Type C: Multiple Matching Articles -->
+        <!-- Result Type C: Multiple Matching Items -->
         <template x-if="scanResult?.match_type === 'multiple_items'">
           <div class="space-y-2">
-            <div class="text-xs font-bold text-slate-700" x-text="`Found ${scanResult.items.length} matching articles:`"></div>
+            <div class="text-xs font-bold text-slate-700" x-text="`Found ${scanResult.items.length} matching items:`"></div>
             <template x-for="mi in scanResult.items" :key="mi.id">
               <div @click="openItemDetail(mi)" class="p-2 border border-[#c2c9d1] rounded bg-[#f8fafc] active:bg-[#dcebfa] flex justify-between items-center">
                 <div>
@@ -482,11 +482,11 @@
         <template x-if="scanResult?.match_type === 'none'">
           <div class="space-y-2.5">
             <div class="text-xs text-slate-600">
-              No article in inventory matches <b class="font-mono" x-text="scanResult.raw_code"></b> yet.
+              No item in inventory matches <b class="font-mono" x-text="scanResult.raw_code"></b> yet.
             </div>
             <button @click="createArticleFromBarcode(scanResult.raw_code)"
                     class="w-full rms-btn-primary py-2.5 text-xs">
-              + Create New Article with this Barcode / MPN
+              + Create New Item with this Barcode / MPN
             </button>
           </div>
         </template>
@@ -500,7 +500,7 @@
       <div class="bg-white border border-[#c2c9d1] rounded p-3 flex items-center justify-between shadow-sm">
         <div>
           <h2 class="font-bold text-sm text-[#003e70]">Storage Structure</h2>
-          <p class="text-[11px] text-slate-500">Tap any location to list its stored articles</p>
+          <p class="text-[11px] text-slate-500">Tap any location to list its stored items</p>
         </div>
         <button @click="openLocationModal()" class="rms-btn-primary py-2 px-3 text-xs">
           + Location
@@ -533,7 +533,7 @@
       <div class="pt-3 border-t border-[#c2c9d1]">
         <button @click="openPurgeMenu()"
                 class="w-full rms-btn py-2.5 text-xs font-bold text-red-800 border-red-300 bg-red-50">
-          System Admin: Delete / Purge Articles Menu
+          System Admin: Delete / Purge Items Menu
         </button>
       </div>
     </div>
@@ -665,7 +665,7 @@
 
       <template x-if="restockList.length === 0">
         <div class="bg-white border border-[#c2c9d1] rounded p-8 text-center text-xs font-semibold text-emerald-800">
-          All stock-tracked articles meet minimum thresholds and BOM demands.
+          All stock-tracked items meet minimum thresholds and BOM demands.
         </div>
       </template>
 
@@ -699,7 +699,7 @@
               :class="activeTab === 'inventory' ? 'text-[#005a9e] font-bold' : 'text-slate-500'"
               class="flex flex-col items-center justify-center py-1 text-[11px]">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-        <span class="mt-1">Articles</span>
+        <span class="mt-1">Items</span>
       </button>
 
       <button @click="switchTab('locations')"
@@ -739,7 +739,7 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- FULL-SCREEN MOBILE SHEET: ARTICLE DETAIL & DATASHEETS                 -->
+  <!-- FULL-SCREEN MOBILE SHEET: ITEM DETAIL & DATASHEETS                 -->
   <!-- ===================================================================== -->
   <div x-show="detailItem" x-cloak class="fixed inset-0 z-40 bg-[#ebedf0] flex flex-col overflow-hidden">
     <div class="rms-header-grad text-white px-3.5 h-12 flex items-center justify-between flex-shrink-0">
@@ -769,7 +769,7 @@
           Print / Share QR Label (Phomemo M110)
         </button>
 
-        <!-- Master Data Article Picture -->
+        <!-- Master Data Item Picture -->
         <div x-show="detailItem?.has_image && detailItem?.image_url"
              class="border border-[#dce1e7] bg-[#f8fafc] rounded p-2 flex flex-col items-center">
           <img :src="detailItem?.image_url" class="max-h-52 max-w-full object-contain rounded" />
@@ -871,7 +871,7 @@
         </template>
       </div>
 
-      <!-- Where-Used History (Projects & Finished Items this article went into) -->
+      <!-- Where-Used History (Projects & Finished Items this item went into) -->
       <div x-show="detailItem?.used_in && detailItem.used_in.length > 0"
            class="bg-white border border-[#c2c9d1] rounded p-3 shadow-sm space-y-2">
         <div class="text-xs font-bold text-[#003e70] uppercase">Used In Projects / Finished Items</div>
@@ -927,19 +927,19 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- FULL-SCREEN MOBILE SHEET: ADD / EDIT ARTICLE                          -->
+  <!-- FULL-SCREEN MOBILE SHEET: ADD / EDIT ITEM                          -->
   <!-- ===================================================================== -->
   <div x-show="showItemModal" x-cloak class="fixed inset-0 z-40 bg-[#ebedf0] flex flex-col overflow-hidden">
     <div class="rms-header-grad text-white px-3.5 h-12 flex items-center justify-between flex-shrink-0">
       <button @click="showItemModal = false; returnToItemModal = false" class="px-2.5 py-1 bg-white/15 rounded text-xs font-bold">Cancel</button>
-      <span class="font-bold text-sm" x-text="itemForm.id ? 'Edit Article' : 'New Article'"></span>
+      <span class="font-bold text-sm" x-text="itemForm.id ? 'Edit Item' : 'New Item'"></span>
       <button @click="saveItem()" class="px-3 py-1 bg-emerald-600 border border-white/30 rounded text-xs font-bold">Save</button>
     </div>
 
     <form @submit.prevent="saveItem()" class="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
       <div class="bg-white border border-[#c2c9d1] rounded p-3 space-y-3 shadow-sm">
         <div>
-          <label class="block font-bold text-slate-700 mb-1">Article Name *</label>
+          <label class="block font-bold text-slate-700 mb-1">Item Name *</label>
           <input type="text" x-model="itemForm.name" required placeholder="e.g. ESP32-S3-WROOM-1"
                  class="w-full rms-input rms-required" />
         </div>
@@ -947,7 +947,7 @@
         <!-- Snap Item Picture (Auto-resized <= 1MB) & Optional PDF Datasheet -->
         <div class="border border-[#dce1e7] bg-[#f8fafc] rounded p-2.5 space-y-2.5">
           <div class="flex items-center justify-between">
-            <span class="font-bold text-slate-700">Article Picture (Master Data, max 1 MB)</span>
+            <span class="font-bold text-slate-700">Item Picture (Master Data, max 1 MB)</span>
             <span x-show="photoSizeKB > 0" class="text-[11px] font-mono text-emerald-700 font-bold" x-text="`${photoSizeKB} KB`"></span>
           </div>
 
@@ -987,7 +987,7 @@
         </div>
 
         <div>
-          <label class="block font-bold text-slate-700 mb-1">Article No. / MPN / Barcode</label>
+          <label class="block font-bold text-slate-700 mb-1">Item No. / MPN / Barcode</label>
           <div class="flex gap-1.5">
             <input type="text" x-model="itemForm.sku_mpn" placeholder="Scan or type barcode / MPN"
                    class="flex-1 rms-input font-mono" />
@@ -1119,11 +1119,11 @@
     </div>
   </div>
 
-  <!-- Finish Project & Create Finished Project Article Modal -->
+  <!-- Finish Project & Create Finished Project Item Modal -->
   <div x-show="showCompleteProjectModal" x-cloak class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
     <div class="bg-white border border-[#64748b] rounded max-w-sm w-full p-4 space-y-3 text-xs max-h-[90vh] overflow-y-auto">
       <div class="font-bold text-sm text-[#003e70]"
-           x-text="completeForm.already_completed ? 'Add Finished Project as Article' : `Finish Project — ${completeForm.project_name}`"></div>
+           x-text="completeForm.already_completed ? 'Add Finished Project as Item' : `Finish Project — ${completeForm.project_name}`"></div>
 
       <label x-show="!completeForm.already_completed" class="flex items-start gap-2 bg-[#f8fafc] border border-[#dce1e7] rounded p-2">
         <input type="checkbox" x-model="completeForm.deduct_stock" class="mt-0.5 w-4 h-4" />
@@ -1136,8 +1136,8 @@
       <label class="flex items-start gap-2 bg-[#f0f5fa] border border-[#c5d7eb] rounded p-2">
         <input type="checkbox" x-model="completeForm.create_finished_item" :disabled="completeForm.already_completed" class="mt-0.5 w-4 h-4" />
         <div>
-          <div class="font-bold text-[#003e70]">Add finished project as new Article</div>
-          <div class="text-[11px] text-slate-600">Creates an article for the finished build and links all BOM parts.</div>
+          <div class="font-bold text-[#003e70]">Add finished project as new Item</div>
+          <div class="text-[11px] text-slate-600">Creates an item for the finished build and links all BOM parts.</div>
         </div>
       </label>
 
@@ -1170,7 +1170,7 @@
       <div class="flex justify-end gap-2 pt-2 border-t border-[#dce1e7]">
         <button @click="showCompleteProjectModal = false" class="rms-btn">Cancel</button>
         <button @click="submitCompleteProject()" class="rms-btn-primary"
-                x-text="completeForm.already_completed ? 'Create Article' : 'Finish Project'"></button>
+                x-text="completeForm.already_completed ? 'Create Item' : 'Finish Project'"></button>
       </div>
     </div>
   </div>
@@ -1260,17 +1260,17 @@
     </div>
   </div>
 
-  <!-- Dedicated Mobile System Admin Sheet: Delete / Purge Articles -->
+  <!-- Dedicated Mobile System Admin Sheet: Delete / Purge Items -->
   <div x-show="showPurgeModal" x-cloak class="fixed inset-0 z-50 bg-[#ebedf0] flex flex-col overflow-hidden">
     <div class="px-3.5 h-12 text-white flex items-center justify-between flex-shrink-0"
          style="background: linear-gradient(180deg, #b91c1c 0%, #7f1d1d 100%);">
       <button @click="showPurgeModal = false" class="px-2.5 py-1 bg-white/15 rounded text-xs font-bold">Close</button>
-      <span class="font-bold text-sm">Delete / Purge Articles</span>
+      <span class="font-bold text-sm">Delete / Purge Items</span>
       <span class="text-xs font-mono" x-text="`${purgeSelectedIds.length} sel`"></span>
     </div>
 
     <div class="p-3 bg-white border-b border-[#c2c9d1] space-y-2 text-xs">
-      <input type="search" x-model="purgeSearch" placeholder="Filter articles to delete..." class="w-full rms-input py-1.5" />
+      <input type="search" x-model="purgeSearch" placeholder="Filter items to delete..." class="w-full rms-input py-1.5" />
       <label class="inline-flex items-center gap-2 font-semibold text-slate-800">
         <input type="checkbox" x-model="purgeDuplicatesOnly" class="w-4 h-4" />
         <span>Show Potential Duplicates Only (<span x-text="getDuplicateItemIdsSet().size"></span>)</span>
@@ -1299,7 +1299,7 @@
       <label class="flex items-center gap-2 font-bold text-red-900"
              :class="purgeSelectedIds.length === 0 ? 'opacity-40 pointer-events-none' : ''">
         <input type="checkbox" x-model="purgeSafetyUnlocked" :disabled="purgeSelectedIds.length === 0" class="w-4 h-4" />
-        <span>Unlock permanent deletion of selected article(s)</span>
+        <span>Unlock permanent deletion of selected item(s)</span>
       </label>
       <button @click="executePurgeSelectedItems()"
               :disabled="!purgeSafetyUnlocked || purgeSelectedIds.length === 0"
@@ -1352,7 +1352,7 @@
                   placeholder="Paste the JSON response from ChatGPT / Claude / Gemini here..."
                   class="w-full rms-input font-mono text-[11px]"></textarea>
         <button type="button" @click="importFromAiJsonMobile()" class="w-full rms-btn-primary py-3">
-          Create Article(s) &amp; Save Photo
+          Create Item(s) &amp; Save Photo
         </button>
       </div>
     </div>
@@ -1453,6 +1453,6 @@
     </div>
   </div>
 
-  <script src="/static/mobile.js?v=12"></script>
+  <script src="/static/mobile.js?v=13"></script>
 </body>
 </html>

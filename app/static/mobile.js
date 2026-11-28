@@ -621,13 +621,13 @@ function tinyRMSMobile() {
             method: "PUT",
             body: JSON.stringify(payload),
           });
-          this.notify("Article updated");
+          this.notify("Item updated");
         } else {
           saved = await this.api("/api/items", {
             method: "POST",
             body: JSON.stringify(payload),
           });
-          this.notify("Article created");
+          this.notify("Item created");
         }
         if (saved && saved.id) {
           if (this.pendingImageBlob) {
@@ -755,7 +755,7 @@ function tinyRMSMobile() {
         this.aiBridgeImagePreview = "";
         this.aiBridgeImageKB = 0;
         this.showAiModal = false;
-        this.notify(`Imported ${res.processed_count} article(s) from AI`);
+        this.notify(`Imported ${res.processed_count} item(s) from AI`);
         await this.refreshAll();
       } catch (e) {
         this.notify(e.message, "error");
@@ -822,7 +822,7 @@ function tinyRMSMobile() {
         this.purgeSelectedIds = [];
         this.purgeSafetyUnlocked = false;
         this.showPurgeModal = false;
-        this.notify(`Permanently deleted ${res.deleted_count} article(s)`);
+        this.notify(`Permanently deleted ${res.deleted_count} item(s)`);
         await this.refreshAll();
       } catch (e) {
         this.notify(e.message, "error");
@@ -1034,7 +1034,7 @@ function tinyRMSMobile() {
             method: "POST",
             body: JSON.stringify(spec),
           });
-          this.notify(`Added "${spec.name}" as article`);
+          this.notify(`Added "${spec.name}" as item`);
         } else {
           await this.api(`/api/projects/${f.project_id}/status`, {
             method: "POST",
@@ -1075,9 +1075,9 @@ function tinyRMSMobile() {
     // CAMERA QR CODE & BARCODE ENGINE (Live Stream + Snapshot Fallback)
     // =========================================================================
     scanContextLabel() {
-      if (this.scanTarget === "sku_field") return "Scan Barcode into Article No. / MPN";
+      if (this.scanTarget === "sku_field") return "Scan Barcode into Item No. / MPN";
       if (this.scanTarget === "location_field") return "Scan Storage Bin QR Label";
-      if (this.scanTarget === "project_bom") return "Scan Article to Add to Order BOM";
+      if (this.scanTarget === "project_bom") return "Scan Item to Add to Order BOM";
       return "Camera QR & Barcode Scanner";
     },
 
@@ -1269,7 +1269,7 @@ function tinyRMSMobile() {
       try {
         const lookup = await this.api(`/api/scan/lookup?code=${encodeURIComponent(code)}`);
 
-        // If user was creating/editing an article when scanning a shelf or crate QR, put that article into that location!
+        // If user was creating/editing an item when scanning a shelf or crate QR, put that item into that location!
         if (
           (this.returnToItemModal || this.showItemModal || this.scanTarget === "location_field") &&
           lookup.match_type === "location"
@@ -1292,7 +1292,7 @@ function tinyRMSMobile() {
           return;
         }
 
-        // Scanning directly into the SKU/MPN/Barcode input of Add/Edit Article
+        // Scanning directly into the SKU/MPN/Barcode input of Add/Edit Item
         if (this.scanTarget === "sku_field") {
           await this.stopLiveCamera();
           if (lookup.parsed_distributor) {
@@ -1327,7 +1327,7 @@ function tinyRMSMobile() {
             this.activeTab = "projects";
             await this.refreshAll();
           } else {
-            this.notify("No single matching article found for scanned code", "error");
+            this.notify("No single matching item found for scanned code", "error");
           }
           return;
         }
