@@ -99,9 +99,126 @@
       border-radius: 6px;
       object-fit: cover;
     }
+
+    /* ====================================================================== */
+    /* SITE-WIDE MULTI-THEME MOBILE ENGINE                                    */
+    /* ====================================================================== */
+    /* Theme 2: Modern Web ERP (Ribbon & Side Drawer) */
+    body.theme-modern_ribbon {
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    body.theme-modern_ribbon .rms-header-grad {
+      background: linear-gradient(90deg, #0f172a 0%, #134e4a 100%);
+    }
+    body.theme-modern_ribbon .rms-btn-primary {
+      background: #0d9488;
+      border-color: #0f766e;
+      border-radius: 8px;
+    }
+    body.theme-modern_ribbon .rms-btn {
+      border-radius: 8px;
+    }
+    body.theme-modern_ribbon .rms-input {
+      border-radius: 8px;
+    }
+
+    /* Theme 3: Enterprise Launchpad & Object Page */
+    body.theme-enterprise_horizon {
+      background-color: #edf1f5;
+      color: #1d2d3e;
+    }
+    body.theme-enterprise_horizon .rms-header-grad {
+      background: #354a5f;
+    }
+    body.theme-enterprise_horizon .rms-btn-primary {
+      background: #0a6ed1;
+      border-color: #0854a0;
+      border-radius: 6px;
+    }
+
+    /* Theme 4: 2026 Spatial Glass Studio */
+    body.theme-spatial_2026 {
+      background: radial-gradient(circle at 15% 10%, #e0e7ff 0%, #f3e8ff 48%, #dbeafe 100%);
+      background-attachment: fixed;
+      color: #0f172a;
+    }
+    body.theme-spatial_2026 .rms-header-grad {
+      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+    }
+    body.theme-spatial_2026 .rms-btn-primary {
+      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+      border-color: #4338ca;
+      border-radius: 12px;
+    }
+    body.theme-spatial_2026 .rms-btn,
+    body.theme-spatial_2026 .rms-input {
+      border-radius: 10px;
+    }
+    body.theme-spatial_2026 .mobile-bottom-nav {
+      bottom: 10px !important;
+      left: 12px !important;
+      right: 12px !important;
+      border-radius: 18px !important;
+      background: rgba(255, 255, 255, 0.85) !important;
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.9) !important;
+      box-shadow: 0 12px 28px rgba(79, 70, 229, 0.18) !important;
+    }
+
+    /* Theme 5: Industrial Dark Lab Terminal */
+    body.theme-industrial_terminal {
+      font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+      background-color: #090d16;
+      color: #e2e8f0;
+    }
+    body.theme-industrial_terminal .rms-header-grad {
+      background: linear-gradient(90deg, #090d16 0%, #0f172a 100%);
+      border-bottom: 1px solid #06b6d4;
+    }
+    body.theme-industrial_terminal .rms-input {
+      background-color: #0f172a;
+      border-color: #334155;
+      color: #f8fafc;
+      border-radius: 2px;
+    }
+    body.theme-industrial_terminal .rms-btn {
+      background: #1e293b;
+      border-color: #334155;
+      color: #e2e8f0;
+      border-radius: 2px;
+    }
+    body.theme-industrial_terminal .rms-btn-primary {
+      background: #0891b2;
+      border-color: #06b6d4;
+      color: #ffffff;
+      border-radius: 2px;
+    }
+    body.theme-industrial_terminal .bg-white,
+    body.theme-industrial_terminal .bg-\[\#f8f9fa\],
+    body.theme-industrial_terminal .bg-\[\#f5f7f9\],
+    body.theme-industrial_terminal .bg-\[\#f4f6f9\],
+    body.theme-industrial_terminal .bg-\[\#ebedf0\] {
+      background-color: #111827 !important;
+      color: #e2e8f0 !important;
+      border-color: #1e293b !important;
+    }
+    body.theme-industrial_terminal .text-slate-900,
+    body.theme-industrial_terminal .text-slate-800,
+    body.theme-industrial_terminal .text-slate-700 {
+      color: #f1f5f9 !important;
+    }
+    body.theme-industrial_terminal .text-slate-600,
+    body.theme-industrial_terminal .text-slate-500 {
+      color: #94a3b8 !important;
+    }
+    body.theme-industrial_terminal .text-\[\#003e70\],
+    body.theme-industrial_terminal .text-\[\#005a9e\] {
+      color: #22d3ee !important;
+    }
   </style>
 </head>
-<body class="min-h-screen flex flex-col" x-data="tinyRMSMobile()" x-init="init()">
+<body class="min-h-screen flex flex-col" :class="'theme-' + siteTheme" x-data="tinyRMSMobile()" x-init="init()">
 
   <!-- Toast Banner -->
   <div x-show="toast.visible" x-cloak x-transition
@@ -162,6 +279,11 @@
                 class="px-2 py-1 bg-white/15 active:bg-white/25 border border-white/25 rounded text-xs font-bold">
           AI Import
         </button>
+        <button x-show="user?.role === 'ADMIN'"
+                @click="showMobileThemeModal = true"
+                class="px-2 py-1 bg-white/15 active:bg-white/25 border border-white/25 rounded text-[11px] font-bold">
+          Theme
+        </button>
         <a href="/?desktop=1"
            class="px-2 py-1 bg-black/20 border border-white/20 rounded text-[11px]"
            title="Switch to Desktop Layout">
@@ -173,6 +295,64 @@
         </button>
       </div>
     </header>
+
+    <!-- THEME 2 (MODERN RIBBON): QUICK STORAGE SHELF PILL BAR -->
+    <div x-show="siteTheme === 'modern_ribbon' && activeTab === 'inventory'" x-cloak
+         class="bg-white border-b border-slate-200 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto text-[11px]">
+      <span class="font-bold text-slate-400 uppercase tracking-wider text-[9px] flex-shrink-0">Shelf:</span>
+      <button type="button"
+              @click="filters.location_id = ''; filters.master_filter = ''; loadItems()"
+              :class="!filters.location_id && !filters.master_filter ? 'bg-teal-600 text-white font-bold' : 'bg-slate-100 text-slate-700'"
+              class="px-2.5 py-0.5 rounded-full flex-shrink-0">
+        All
+      </button>
+      <button type="button"
+              @click="filters.location_id = 'UNASSIGNED'; loadItems()"
+              :class="filters.location_id === 'UNASSIGNED' ? 'bg-amber-600 text-white font-bold' : 'bg-amber-50 text-amber-800 border border-amber-200'"
+              class="px-2.5 py-0.5 rounded-full flex-shrink-0">
+        Unassigned
+      </button>
+      <template x-for="loc in locations.filter(l => !l.parent_id)" :key="'mrib-' + loc.id">
+        <button type="button"
+                @click="filters.location_id = loc.id; loadItems()"
+                :class="Number(filters.location_id) === loc.id ? 'bg-teal-600 text-white font-bold' : 'bg-slate-100 text-slate-700'"
+                class="px-2.5 py-0.5 rounded-full flex-shrink-0"
+                x-text="`${loc.name} (${loc.total_item_count})`"></button>
+      </template>
+    </div>
+
+    <!-- THEME 3 (ENTERPRISE HORIZON): 4-TILE MOBILE LAUNCHPAD KPI STRIP -->
+    <div x-show="siteTheme === 'enterprise_horizon'" x-cloak
+         class="bg-[#e5ebf0] border-b border-[#c6d1dc] px-3 py-2 grid grid-cols-4 gap-1.5 text-xs">
+      <button type="button" @click="switchTab('inventory'); filters.master_filter = ''; filters.location_id = ''; loadItems()"
+              class="bg-white border border-[#cdd6e0] rounded p-1.5 text-left shadow-sm">
+        <div class="text-[9px] font-bold uppercase text-slate-500">Items</div>
+        <div class="text-sm font-extrabold text-[#0a6ed1]" x-text="dashboard.total_items || 0"></div>
+      </button>
+      <button type="button" @click="switchTab('inventory'); filters.master_filter = 'low_stock'; loadItems()"
+              class="bg-white border border-[#cdd6e0] rounded p-1.5 text-left shadow-sm">
+        <div class="text-[9px] font-bold uppercase text-slate-500">Shortage</div>
+        <div class="text-sm font-extrabold" :class="(dashboard.low_stock_count || 0) > 0 ? 'text-red-600' : 'text-emerald-700'"
+             x-text="dashboard.low_stock_count || 0"></div>
+      </button>
+      <button type="button" @click="switchTab('inventory'); filters.location_id = 'UNASSIGNED'; loadItems()"
+              class="bg-white border border-[#cdd6e0] rounded p-1.5 text-left shadow-sm">
+        <div class="text-[9px] font-bold uppercase text-slate-500">Unplaced</div>
+        <div class="text-sm font-extrabold text-amber-700" x-text="dashboard.unassigned_count || 0"></div>
+      </button>
+      <button type="button" @click="switchTab('inventory'); filters.sort_by = 'total_value'; filters.sort_dir = 'desc'; loadItems()"
+              class="bg-white border border-[#cdd6e0] rounded p-1.5 text-left shadow-sm">
+        <div class="text-[9px] font-bold uppercase text-slate-500">Value</div>
+        <div class="text-xs font-extrabold font-mono text-emerald-800 truncate" x-text="`€${Number(dashboard.total_inventory_value || 0).toFixed(0)}`"></div>
+      </button>
+    </div>
+
+    <!-- THEME 5 (INDUSTRIAL TERMINAL): HARDWARE COMMAND STRIP -->
+    <div x-show="siteTheme === 'industrial_terminal'" x-cloak
+         class="bg-[#090d16] border-b border-cyan-900/80 px-2.5 py-1 flex items-center justify-between text-[10px] font-mono text-cyan-400">
+      <span>TERM://MOBILE-SCANNER</span>
+      <span x-text="`ITEMS:${dashboard.total_items || 0} | VAL:EUR ${Number(dashboard.total_inventory_value || 0).toFixed(2)}`"></span>
+    </div>
 
     <!-- =================================================================== -->
     <!-- TAB 1: ITEMS (MOBILE SEARCH & CARDS)                             -->
@@ -776,7 +956,7 @@
     <!-- =================================================================== -->
     <!-- BOTTOM THUMB NAVIGATION DOCK (MONOCHROME VECTOR ICONS)              -->
     <!-- =================================================================== -->
-    <nav class="fixed bottom-0 left-0 right-0 bg-[#f8f9fa] border-t border-[#b8c2cc] h-16 grid grid-cols-5 items-center z-30 shadow-lg"
+    <nav class="mobile-bottom-nav fixed bottom-0 left-0 right-0 bg-[#f8f9fa] border-t border-[#b8c2cc] h-16 grid grid-cols-5 items-center z-30 shadow-lg"
          style="padding-bottom: env(safe-area-inset-bottom);">
       <button @click="switchTab('inventory')"
               :class="activeTab === 'inventory' ? 'text-[#005a9e] font-bold' : 'text-slate-500'"
@@ -1515,6 +1695,36 @@
     </div>
   </div>
 
-  <script src="/static/mobile.js?v=16"></script>
+  <!-- Admin-Only Mobile Site-Wide UI Theme Studio Sheet -->
+  <div x-show="showMobileThemeModal && user?.role === 'ADMIN'" x-cloak class="fixed inset-0 z-50 bg-black/60 flex items-end justify-center">
+    <div class="bg-[#f5f7f9] w-full max-w-md rounded-t-xl overflow-hidden shadow-2xl border-t border-[#003e70] max-h-[85vh] flex flex-col">
+      <div class="rms-header-grad text-white px-4 py-3 flex items-center justify-between flex-shrink-0">
+        <div>
+          <div class="font-bold text-sm">Site-Wide UI Theme &amp; Layout</div>
+          <div class="text-[10px] opacity-80">Admin Control — Applies globally to Desktop &amp; Mobile</div>
+        </div>
+        <button @click="showMobileThemeModal = false" class="text-xs bg-white/15 px-2.5 py-1 rounded">Close</button>
+      </div>
+      <div class="p-3 space-y-2.5 overflow-y-auto text-xs">
+        <template x-for="t in availableThemes" :key="t.id">
+          <div @click="applySiteThemeMobile(t.id)"
+               :class="siteTheme === t.id ? 'border-2 border-[#005a9e] bg-[#f0f7ff]' : 'border border-[#c2c9d1] bg-white'"
+               class="rounded p-3 shadow-sm space-y-1.5 cursor-pointer">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-bold text-slate-900" x-text="t.name"></div>
+              <span x-show="siteTheme === t.id"
+                    class="px-2 py-0.5 text-[10px] font-bold uppercase bg-emerald-100 text-emerald-900 border border-emerald-400 rounded">
+                Active
+              </span>
+            </div>
+            <div class="text-[11px] font-semibold text-[#005a9e]" x-text="t.tagline"></div>
+            <p class="text-[11px] text-slate-600 leading-snug" x-text="t.description"></p>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/mobile.js?v=17"></script>
 </body>
 </html>

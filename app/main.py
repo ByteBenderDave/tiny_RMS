@@ -43,6 +43,7 @@ from app.models import (
     ProjectItem,
     StockLog,
     ApiKey,
+    SystemSetting,
     utcnow,
 )
 from app.schemas import (
@@ -691,6 +692,87 @@ def delete_user(user_id: int, admin: User = Depends(require_admin), db: Session 
 
 
 # ---------------------------------------------------------------------------
+# Site-Wide UI Theme & Experience Engine (Admin-Controlled for All Users)
+# ---------------------------------------------------------------------------
+AVAILABLE_UI_THEMES: Dict[str, Dict[str, str]] = {
+    "classic_workbench": {
+        "id": "classic_workbench",
+        "name": "Classic ERP Workbench",
+        "tagline": "Dense steel-blue corporate ERP with docked left navigation tree, top function toolbar, and horizontal lower detail split pane.",
+        "layout_mode": "tree_horizontal_split",
+    },
+    "modern_ribbon": {
+        "id": "modern_ribbon",
+        "name": "Modern Web ERP (Ribbon & Side Drawer)",
+        "tagline": "Next-generation flat slate-teal web ERP with top command ribbon, horizontal storage pill bar, and right-hand slide-over detail inspector.",
+        "layout_mode": "ribbon_right_drawer",
+    },
+    "enterprise_horizon": {
+        "id": "enterprise_horizon",
+        "name": "Enterprise Launchpad & Object Page",
+        "tagline": "Quartz-and-indigo enterprise launchpad with interactive KPI tile header bar and full-focus Object Page view on item selection.",
+        "layout_mode": "launchpad_object_page",
+    },
+    "spatial_2026": {
+        "id": "spatial_2026",
+        "name": "2026 Spatial Glass Studio",
+        "tagline": "Translucent frosted-glass floating islands, left icon rail, visual Bento Card Grid / Table switcher, and floating glass inspector.",
+        "layout_mode": "spatial_icon_rail_cards",
+    },
+    "industrial_terminal": {
+        "id": "industrial_terminal",
+        "name": "Industrial Dark Lab Terminal",
+        "tagline": "High-contrast obsidian-and-cyan bench terminal with function-key command bar and simultaneous 3-column Tree + Grid + Live Telemetry view.",
+        "layout_mode": "terminal_three_column",
+    },
+}
+
+
+def get_active_ui_theme(db: Session) -> str:
+    row = db.query(SystemSetting).filter(SystemSetting.key == "ui_theme").first()
+    if row and row.value in AVAILABLE_UI_THEMES:
+        return row.value
+    return "classic_workbench"
+
+
+@app.get("/api/settings/theme")
+def get_site_theme(db: Session = Depends(get_db)):
+    active_id = get_active_ui_theme(db)
+    return {
+        "theme": active_id,
+        "theme_meta": AVAILABLE_UI_THEMES[active_id],
+        "available_themes": list(AVAILABLE_UI_THEMES.values()),
+    }
+
+
+@app.put("/api/settings/theme")
+def update_site_theme(
+    payload: Dict[str, Any] = Body(...),
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    theme_id = str(payload.get("theme") or "").strip()
+    if theme_id not in AVAILABLE_UI_THEMES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown theme '{theme_id}'. Valid options: {', '.join(AVAILABLE_UI_THEMES.keys())}",
+        )
+    row = db.query(SystemSetting).filter(SystemSetting.key == "ui_theme").first()
+    if not row:
+        row = SystemSetting(key="ui_theme", value=theme_id)
+        db.add(row)
+    else:
+        row.value = theme_id
+    db.commit()
+    return {
+        "ok": True,
+        "theme": theme_id,
+        "theme_meta": AVAILABLE_UI_THEMES[theme_id],
+        "available_themes": list(AVAILABLE_UI_THEMES.values()),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Dashboard Summary
 # ---------------------------------------------------------------------------
 @app.get("/api/dashboard")
@@ -701,6 +783,7 @@ def get_dashboard(current_user: User = Depends(get_current_user), db: Session = 
     low_stock_count = sum(
         1 for i in items if i.track_stock and i.min_stock > 0 and i.quantity_available < i.min_stock
     )
+    unassigned_count = sum(1 for i in items if i.location_id is None)
     active_projects = sum(1 for p in projects if p.status in ("DRAFT", "RESERVED"))
     total_units = sum(i.quantity_total for i in items if i.track_stock)
     reserved_units = sum(i.quantity_reserved for i in items if i.track_stock)
@@ -711,7 +794,9 @@ def get_dashboard(current_user: User = Depends(get_current_user), db: Session = 
     checked_out_count = sum(1 for i in items if (i.checked_out_by or "").strip())
     all_bins = sorted({i.bin_detail.strip() for i in items if i.bin_detail and i.bin_detail.strip()}, key=str.lower)
     return {
+        "ui_theme": get_active_ui_theme(db),
         "total_items": len(items),
+        "unassigned_count": unassigned_count,
         "total_units": total_units,
         "reserved_units": reserved_units,
         "total_inventory_value": total_inventory_value,

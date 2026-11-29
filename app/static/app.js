@@ -2,6 +2,50 @@ function tinyRMS() {
   return {
     user: null,
     token: localStorage.getItem("tiny_rms_token") || "",
+    siteTheme: "classic_workbench",
+    itemViewMode: "table", // "table" | "cards"
+    availableThemes: [
+      {
+        id: "classic_workbench",
+        name: "Classic ERP Workbench",
+        tagline: "Dense steel-blue corporate ERP with docked left navigation tree, top function toolbar, and horizontal lower detail split pane.",
+        layout_mode: "TREE + TOP/BOTTOM SPLIT",
+        nav_summary: "Docked Left Folder Tree + 4-Tab Bar + Action Toolbar",
+        split_summary: "Upper Item Table (55%) + Lower Docked Sub-Tabs (45%)",
+      },
+      {
+        id: "modern_ribbon",
+        name: "Modern Web ERP (Ribbon & Side Drawer)",
+        tagline: "Next-generation flat slate-teal web ERP with top command ribbon, horizontal storage pill bar, and right-hand slide-over detail inspector.",
+        layout_mode: "RIBBON + RIGHT DRAWER",
+        nav_summary: "Top Quick-Shelf Pill Ribbon + Collapsible Tree",
+        split_summary: "Full-Height Left Item Table (56%) + Right Slide-Over Inspector (44%)",
+      },
+      {
+        id: "enterprise_horizon",
+        name: "Enterprise Launchpad & Object Page",
+        tagline: "Quartz-and-indigo enterprise launchpad with interactive KPI tile header bar and full-focus Object Page view on item selection.",
+        layout_mode: "KPI TILES + OBJECT PAGE",
+        nav_summary: "Interactive 6-Tile KPI Launchpad Header + Drilldown",
+        split_summary: "Full-Screen Catalog Table -> Full-Focus Item Object Page",
+      },
+      {
+        id: "spatial_2026",
+        name: "2026 Spatial Glass Studio",
+        tagline: "Translucent frosted-glass floating islands, left icon rail, visual Bento Card Grid / Table switcher, and floating glass inspector.",
+        layout_mode: "ICON RAIL + BENTO CARDS",
+        nav_summary: "Floating Left Glass Icon Rail + View Switcher",
+        split_summary: "Visual Photo Bento Card Grid + Right Floating Glass Sheet",
+      },
+      {
+        id: "industrial_terminal",
+        name: "Industrial Dark Lab Terminal",
+        tagline: "High-contrast obsidian-and-cyan bench terminal with Alt+1..7 function-key command bar and simultaneous 3-column Tree + Grid + Detail view.",
+        layout_mode: "DARK 3-COLUMN TERMINAL",
+        nav_summary: "Hardware Function-Key Command Bar (Alt+1..7) + Dark Tree",
+        split_summary: "Simultaneous 3-Column Tree + Monospace Data Grid + Inspector",
+      },
+    ],
     activeTab: "inventory",
     sidebarOpen: true,
     detailMaximized: false,
@@ -247,6 +291,7 @@ function tinyRMS() {
       localStorage.removeItem("tiny_rms_bt_addr");
       localStorage.removeItem("tiny_rms_bt_transport");
       localStorage.removeItem("tiny_rms_bt_name");
+      await this.loadSiteTheme();
       if (this.token) {
         try {
           this.user = await this.api("/api/auth/me");
@@ -256,6 +301,60 @@ function tinyRMS() {
           this.user = null;
         }
       }
+    },
+
+    async loadSiteTheme() {
+      try {
+        const res = await fetch("/api/settings/theme");
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.theme) {
+            this.applyThemeLayoutDefaults(data.theme);
+          }
+        }
+      } catch (_) {}
+    },
+
+    applyThemeLayoutDefaults(themeId) {
+      this.siteTheme = themeId;
+      if (themeId === "modern_ribbon" || themeId === "enterprise_horizon") {
+        this.sidebarOpen = false;
+        this.itemViewMode = "table";
+      } else if (themeId === "spatial_2026") {
+        this.itemViewMode = "cards";
+      } else {
+        this.sidebarOpen = true;
+        this.itemViewMode = "table";
+      }
+    },
+
+    activeThemeName() {
+      const found = this.availableThemes.find((t) => t.id === this.siteTheme);
+      return found ? found.name : this.siteTheme;
+    },
+
+    async applySiteTheme(themeId) {
+      try {
+        const res = await this.api("/api/settings/theme", {
+          method: "PUT",
+          body: JSON.stringify({ theme: themeId }),
+        });
+        this.applyThemeLayoutDefaults(res.theme);
+        this.notify(`Activated "${this.activeThemeName()}" site-wide for all users (Desktop & Mobile)`);
+      } catch (e) {
+        this.notify(e.message || "Failed to update site-wide theme", "error");
+      }
+    },
+
+    handleGlobalThemeShortcuts(ev) {
+      if (!ev.altKey) return;
+      if (ev.key === "1") { ev.preventDefault(); this.activeTab = "inventory"; }
+      else if (ev.key === "2") { ev.preventDefault(); this.activeTab = "locations"; }
+      else if (ev.key === "3") { ev.preventDefault(); this.activeTab = "projects"; this.loadProjects(); }
+      else if (ev.key === "4") { ev.preventDefault(); this.activeTab = "restock"; this.loadRestock(); }
+      else if (ev.key === "5") { ev.preventDefault(); this.openWebcamScanner("lookup"); }
+      else if (ev.key === "6") { ev.preventDefault(); this.toolbarNew(); }
+      else if (ev.key === "7") { ev.preventDefault(); this.toolbarDirectBtPrint(); }
     },
 
     activeLocationObj() {
@@ -373,6 +472,9 @@ function tinyRMS() {
 
     async loadDashboard() {
       this.dashboard = await this.api("/api/dashboard");
+      if (this.dashboard && this.dashboard.ui_theme && this.dashboard.ui_theme !== this.siteTheme) {
+        this.applyThemeLayoutDefaults(this.dashboard.ui_theme);
+      }
     },
 
     async loadCategories() {

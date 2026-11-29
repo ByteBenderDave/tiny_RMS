@@ -3,6 +3,40 @@ function tinyRMSMobile() {
     user: null,
     token: localStorage.getItem("tiny_rms_token") || "",
     activeTab: "inventory",
+    siteTheme: "classic_workbench",
+    showMobileThemeModal: false,
+    availableThemes: [
+      {
+        id: "classic_workbench",
+        name: "Classic ERP Workbench",
+        tagline: "Dense Corporate Tree & Bottom Master-Detail Split",
+        description: "Steel-blue gradients, bevelled buttons, docked left tree, and bottom detail inspector.",
+      },
+      {
+        id: "modern_ribbon",
+        name: "Modern Web ERP (Ribbon & Side Drawer)",
+        tagline: "Top Quick-Shelf Pill Ribbon & Slide-Over Inspector",
+        description: "Flat slate-and-teal surface with top shelf filter pills and side-drawer inspector.",
+      },
+      {
+        id: "enterprise_horizon",
+        name: "Enterprise Launchpad & Object Page",
+        tagline: "Interactive KPI Header Tiles & Full Object Drilldown",
+        description: "Quartz enterprise shell with interactive KPI launchpad tiles and full object view.",
+      },
+      {
+        id: "spatial_2026",
+        name: "2026 Spatial Glass Studio",
+        tagline: "Translucent Floating Islands & Visual Bento Cards",
+        description: "Frosted glass panels, floating bottom dock, and visual photo card workspace.",
+      },
+      {
+        id: "industrial_terminal",
+        name: "Industrial Dark Lab Terminal",
+        tagline: "High-Contrast Dark OLED & Hardware Function Keys",
+        description: "Low-glare obsidian terminal with cyan accents and monospace precision.",
+      },
+    ],
     isSecureContext: Boolean(window.isSecureContext),
 
     loginForm: { username: "admin", password: "" },
@@ -181,6 +215,7 @@ function tinyRMSMobile() {
     },
 
     async init() {
+      await this.loadSiteTheme();
       if (this.token) {
         try {
           this.user = await this.api("/api/auth/me");
@@ -189,6 +224,38 @@ function tinyRMSMobile() {
         } catch (_) {
           this.user = null;
         }
+      }
+    },
+
+    async loadSiteTheme() {
+      try {
+        const res = await fetch("/api/settings/theme");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.theme) {
+            this.siteTheme = data.theme;
+          }
+          if (Array.isArray(data.available_themes) && data.available_themes.length > 0) {
+            this.availableThemes = data.available_themes;
+          }
+        }
+      } catch (_) {}
+    },
+
+    async applySiteThemeMobile(themeId) {
+      if (this.user?.role !== "ADMIN") {
+        this.notify("Only Administrators can change the site-wide theme.", "error");
+        return;
+      }
+      try {
+        const res = await this.api("/api/settings/theme", {
+          method: "PUT",
+          body: JSON.stringify({ theme: themeId }),
+        });
+        this.siteTheme = res.theme || themeId;
+        this.notify(`Site-wide theme switched to: ${res.theme_info?.name || themeId}`);
+      } catch (e) {
+        this.notify(e.message, "error");
       }
     },
 
@@ -311,6 +378,9 @@ function tinyRMSMobile() {
 
     async loadDashboard() {
       this.dashboard = await this.api("/api/dashboard");
+      if (this.dashboard && this.dashboard.ui_theme) {
+        this.siteTheme = this.dashboard.ui_theme;
+      }
     },
 
     async loadCategories() {
