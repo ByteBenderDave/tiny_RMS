@@ -32,6 +32,9 @@ function tinyRMS() {
       q: "",
       location_id: "",
       category_id: "",
+      master_filter: "",
+      sort_by: "item_no",
+      sort_dir: "asc",
       low_stock_only: false,
       checked_out_only: false,
     },
@@ -249,7 +252,9 @@ function tinyRMS() {
     },
 
     activeLocationObj() {
-      if (!this.filters.location_id) return null;
+      if (!this.filters.location_id || this.filters.location_id === "UNASSIGNED" || this.filters.location_id === "ASSIGNED") {
+        return null;
+      }
       return this.locations.find((l) => l.id === Number(this.filters.location_id)) || null;
     },
 
@@ -374,11 +379,63 @@ function tinyRMS() {
     async loadItems() {
       const params = new URLSearchParams();
       if (this.filters.q) params.set("q", this.filters.q);
-      if (this.filters.location_id) params.set("location_id",this.filters.location_id);
-      if (this.filters.category_id) params.set("category_id", this.filters.category_id);
+      if (this.filters.location_id === "UNASSIGNED") {
+        params.set("unassigned_location", "true");
+      } else if (this.filters.location_id === "ASSIGNED") {
+        params.set("assigned_location", "true");
+      } else if (this.filters.location_id) {
+        params.set("location_id", this.filters.location_id);
+      }
+      if (this.filters.category_id === "UNCATEGORIZED") {
+        params.set("uncategorized", "true");
+      } else if (this.filters.category_id) {
+        params.set("category_id", this.filters.category_id);
+      }
+      if (this.filters.master_filter) params.set("master_filter", this.filters.master_filter);
+      if (this.filters.sort_by) params.set("sort_by", this.filters.sort_by);
+      if (this.filters.sort_dir) params.set("sort_dir", this.filters.sort_dir);
       if (this.filters.low_stock_only) params.set("low_stock_only", "true");
       if (this.filters.checked_out_only) params.set("checked_out_only", "true");
       this.items = await this.api(`/api/items?${params.toString()}`);
+    },
+
+    setSortColumn(col, defaultDir = "asc") {
+      if (this.filters.sort_by === col) {
+        this.filters.sort_dir = this.filters.sort_dir === "asc" ? "desc" : "asc";
+      } else {
+        this.filters.sort_by = col;
+        this.filters.sort_dir = defaultDir;
+      }
+      this.loadItems();
+    },
+
+    onSortBySelectChange() {
+      const descDefaults = ["total_value", "unit_price", "available", "total", "updated_at"];
+      if (descDefaults.includes(this.filters.sort_by)) {
+        this.filters.sort_dir = "desc";
+      } else {
+        this.filters.sort_dir = "asc";
+      }
+      this.loadItems();
+    },
+
+    toggleSortDir() {
+      this.filters.sort_dir = this.filters.sort_dir === "asc" ? "desc" : "asc";
+      this.loadItems();
+    },
+
+    resetInventoryFilters() {
+      this.filters = {
+        q: "",
+        location_id: "",
+        category_id: "",
+        master_filter: "",
+        sort_by: "item_no",
+        sort_dir: "asc",
+        low_stock_only: false,
+        checked_out_only: false,
+      };
+      this.loadItems();
     },
 
     async loadProjects() {

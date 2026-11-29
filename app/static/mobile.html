@@ -198,24 +198,56 @@
         <div class="grid grid-cols-2 gap-2">
           <select x-model="filters.location_id" @change="loadItems()" class="rms-input py-1.5 text-xs">
             <option value="">All Locations</option>
+            <option value="UNASSIGNED">[Unassigned / No Location]</option>
+            <option value="ASSIGNED">[Assigned to Any Location]</option>
             <template x-for="loc in locations" :key="loc.id">
               <option :value="loc.id" x-text="loc.full_path"></option>
             </template>
           </select>
           <select x-model="filters.category_id" @change="loadItems()" class="rms-input py-1.5 text-xs">
             <option value="">All Categories</option>
+            <option value="UNCATEGORIZED">[Uncategorized]</option>
             <template x-for="cat in categories" :key="cat.id">
               <option :value="cat.id" x-text="cat.name"></option>
             </template>
           </select>
         </div>
 
+        <div class="grid grid-cols-2 gap-2">
+          <select x-model="filters.master_filter" @change="loadItems()" class="rms-input py-1.5 text-xs">
+            <option value="">Filter: All Items</option>
+            <option value="no_location">No Location Assigned</option>
+            <option value="no_category">No Category Assigned</option>
+            <option value="out_of_stock">Out of Stock (0)</option>
+            <option value="low_stock">Low Stock / Shortage</option>
+            <option value="checked_out">Checked Out / In Use</option>
+            <option value="no_image">Missing Picture</option>
+            <option value="has_docs">Has PDF Datasheet</option>
+            <option value="priced">Has Value (&gt; €0)</option>
+          </select>
+          <div class="flex">
+            <select x-model="filters.sort_by" @change="onMobileSortChange()" class="rms-input py-1.5 text-xs flex-1 border-r-0" style="border-radius: 3px 0 0 3px;">
+              <option value="item_no">Sort: Item No.</option>
+              <option value="name">Sort: Name</option>
+              <option value="total_value">Sort: Total Value (€)</option>
+              <option value="unit_price">Sort: Unit Price (€)</option>
+              <option value="available">Sort: Available Qty</option>
+              <option value="location">Sort: Location</option>
+            </select>
+            <button type="button" @click="filters.sort_dir = (filters.sort_dir === 'asc' ? 'desc' : 'asc'); loadItems()"
+                    class="rms-btn px-2 text-xs font-bold text-[#003e70]"
+                    style="border-radius: 0 3px 3px 0;"
+                    x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></button>
+          </div>
+        </div>
+
         <div class="flex items-center justify-between pt-0.5 text-xs">
-          <label class="inline-flex items-center gap-1.5 font-medium text-slate-700">
-            <input type="checkbox" x-model="filters.low_stock_only" @change="loadItems()" class="w-4 h-4" />
-            <span>Low Stock Only (<span x-text="dashboard.low_stock_count || 0"></span>)</span>
-          </label>
-          <span class="text-[11px] text-slate-500" x-text="`${items.length} item(s)`"></span>
+          <button x-show="filters.q || filters.location_id || filters.category_id || filters.master_filter || filters.low_stock_only"
+                  @click="resetMobileFilters()"
+                  class="text-[11px] font-bold text-[#005a9e] underline">
+            Reset Filters
+          </button>
+          <span class="text-[11px] text-slate-500 ml-auto" x-text="`${items.length} item(s)`"></span>
         </div>
       </div>
 
@@ -1429,6 +1461,6 @@
     </div>
   </div>
 
-  <script src="/static/mobile.js?v=14"></script>
+  <script src="/static/mobile.js?v=15"></script>
 </body>
 </html>

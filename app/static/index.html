@@ -674,40 +674,72 @@
 
           <!-- Search & Selection Criteria Strip -->
           <div class="bg-[#f4f6f9] border-b border-[#b8c2cc] px-3 py-2 flex flex-wrap items-center gap-2 flex-shrink-0 select-text">
-            <span class="text-[11px] font-bold text-[#003e70] uppercase mr-1">Smart Search:</span>
+            <span class="text-[11px] font-bold text-[#003e70] uppercase mr-0.5">Search:</span>
             <input type="text" x-model="filters.q" @input.debounce.250ms="loadItems()"
-                   placeholder="Name, concept (e.g. emergency button), MPN, datasheet..."
-                   class="rms-input w-72" />
+                   placeholder="Name, concept, MPN, datasheet..."
+                   class="rms-input w-56" />
 
             <span class="text-[11px] text-slate-600 ml-1">Storage:</span>
-            <select x-model="filters.location_id" @change="loadItems()" class="rms-input max-w-[220px]">
+            <select x-model="filters.location_id" @change="loadItems()" class="rms-input max-w-[195px]">
               <option value="">[All Locations]</option>
+              <option value="UNASSIGNED">[Unassigned / No Location]</option>
+              <option value="ASSIGNED">[Assigned to Any Location]</option>
               <template x-for="loc in locations" :key="loc.id">
                 <option :value="loc.id" x-text="loc.full_path"></option>
               </template>
             </select>
 
             <span class="text-[11px] text-slate-600 ml-1">Category:</span>
-            <select x-model="filters.category_id" @change="loadItems()" class="rms-input max-w-[180px]">
+            <select x-model="filters.category_id" @change="loadItems()" class="rms-input max-w-[165px]">
               <option value="">[All Categories]</option>
+              <option value="UNCATEGORIZED">[Uncategorized]</option>
               <template x-for="cat in categories" :key="cat.id">
                 <option :value="cat.id" x-text="cat.name"></option>
               </template>
             </select>
 
-            <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 ml-2 cursor-pointer">
-              <input type="checkbox" x-model="filters.low_stock_only" @change="loadItems()" />
-              <span>Shortage Only</span>
-            </label>
+            <span class="text-[11px] text-slate-600 ml-1">Filter:</span>
+            <select x-model="filters.master_filter" @change="loadItems()" class="rms-input max-w-[185px]">
+              <option value="">[All Master Data]</option>
+              <option value="no_location">No Location Assigned</option>
+              <option value="has_location">Has Storage Location</option>
+              <option value="no_category">No Category Assigned</option>
+              <option value="out_of_stock">Out of Stock (Avail = 0)</option>
+              <option value="in_stock">In Stock (Avail &gt; 0)</option>
+              <option value="low_stock">Shortage / Below Min. Stock</option>
+              <option value="checked_out">Checked Out / In Use</option>
+              <option value="no_image">Missing Item Picture</option>
+              <option value="has_image">Has Item Picture</option>
+              <option value="has_docs">Has PDF Datasheet</option>
+              <option value="no_docs">Missing PDF Datasheet</option>
+              <option value="priced">Has Price / Value (&gt; €0)</option>
+              <option value="unpriced">No Price Set (€0.00)</option>
+              <option value="untracked">Location-Only (Untracked)</option>
+            </select>
 
-            <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 ml-2 cursor-pointer">
-              <input type="checkbox" x-model="filters.checked_out_only" @change="loadItems()" />
-              <span>Checked Out / In Use (<span x-text="dashboard.checked_out_count || 0"></span>)</span>
-            </label>
+            <span class="text-[11px] text-slate-600 ml-1">Sort:</span>
+            <div class="inline-flex items-center">
+              <select x-model="filters.sort_by" @change="onSortBySelectChange()" class="rms-input border-r-0" style="border-radius: 2px 0 0 2px;">
+                <option value="item_no">Item No.</option>
+                <option value="name">Name / Designation</option>
+                <option value="total_value">Total Value (€)</option>
+                <option value="unit_price">Unit Price (€)</option>
+                <option value="available">Available Stock</option>
+                <option value="total">Physical Stock</option>
+                <option value="location">Storage Location</option>
+                <option value="category">Category</option>
+                <option value="updated_at">Last Updated</option>
+              </select>
+              <button type="button" @click="toggleSortDir()"
+                      class="rms-btn px-2 text-[11px] font-bold text-[#003e70]"
+                      style="border-radius: 0 2px 2px 0; height: 24px;"
+                      :title="filters.sort_dir === 'asc' ? 'Ascending (Click for Descending)' : 'Descending (Click for Ascending)'"
+                      x-text="filters.sort_dir === 'asc' ? 'Asc ▲' : 'Desc ▼'"></button>
+            </div>
 
             <div class="ml-auto flex items-center gap-1.5">
-              <button x-show="filters.q || filters.location_id || filters.category_id || filters.low_stock_only || filters.checked_out_only"
-                      @click="filters = { q: '', location_id: '', category_id: '', low_stock_only: false, checked_out_only: false }; loadItems()"
+              <button x-show="filters.q || filters.location_id || filters.category_id || filters.master_filter || filters.low_stock_only || filters.checked_out_only || filters.sort_by !== 'item_no' || filters.sort_dir !== 'asc'"
+                      @click="resetInventoryFilters()"
                       class="rms-btn text-[11px] py-0.5 px-2">
                 Reset Filter
               </button>
@@ -743,23 +775,54 @@
               <thead>
                 <tr>
                   <th class="w-8 text-center">St.</th>
-                  <th class="w-36">Item No. / MPN</th>
-                  <th>Designation / Item Name</th>
-                  <th class="w-40">Category</th>
-                  <th>Storage Location</th>
-                  <th class="w-28">Bin / Slot</th>
-                  <th class="w-24 text-right">Available</th>
-                  <th class="w-24 text-right">Reserved</th>
-                  <th class="w-24 text-right">Physical</th>
+                  <th class="w-28 cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('item_no')">
+                    <span>Item No.</span>
+                    <span x-show="filters.sort_by === 'item_no'" class="ml-1 text-[#005a9e]" x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></span>
+                  </th>
+                  <th class="cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('name')">
+                    <span>Designation / Item Name</span>
+                    <span x-show="filters.sort_by === 'name'" class="ml-1 text-[#005a9e]" x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></span>
+                  </th>
+                  <th class="w-40 cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('category')">
+                    <span>Category</span>
+                    <span x-show="filters.sort_by === 'category'" class="ml-1 text-[#005a9e]" x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></span>
+                  </th>
+                  <th class="cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('location')">
+                    <span>Storage Location</span>
+                    <span x-show="filters.sort_by === 'location'" class="ml-1 text-[#005a9e]" x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></span>
+                  </th>
+                  <th class="w-28 cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('bin')">
+                    <span>Bin / Slot</span>
+                    <span x-show="filters.sort_by === 'bin'" class="ml-1 text-[#005a9e]" x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></span>
+                  </th>
+                  <th class="w-24 text-right cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('available', 'desc')">
+                    <span>Available</span>
+                    <span x-show="filters.sort_by === 'available'" class="ml-1 text-[#005a9e]" x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></span>
+                  </th>
+                  <th class="w-24 text-right cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('reserved', 'desc')">
+                    <span>Reserved</span>
+                    <span x-show="filters.sort_by === 'reserved'" class="ml-1 text-[#005a9e]" x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></span>
+                  </th>
+                  <th class="w-24 text-right cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('total', 'desc')">
+                    <span>Physical</span>
+                    <span x-show="filters.sort_by === 'total'" class="ml-1 text-[#005a9e]" x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></span>
+                  </th>
                   <th class="w-16 text-center">Unit</th>
-                  <th class="w-24 text-right">Unit Price</th>
+                  <th class="w-24 text-right cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('unit_price', 'desc')">
+                    <span>Unit Price</span>
+                    <span x-show="filters.sort_by === 'unit_price'" class="ml-1 text-[#005a9e]" x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></span>
+                  </th>
+                  <th class="w-24 text-right cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('total_value', 'desc')">
+                    <span>Total Value</span>
+                    <span x-show="filters.sort_by === 'total_value'" class="ml-1 text-[#005a9e]" x-text="filters.sort_dir === 'asc' ? '▲' : '▼'"></span>
+                  </th>
                   <th class="w-16 text-center">Docs</th>
                 </tr>
               </thead>
               <tbody>
                 <template x-if="items.length === 0">
                   <tr>
-                    <td colspan="12" class="py-8 text-center text-slate-500">
+                    <td colspan="13" class="py-8 text-center text-slate-500">
                       No items found matching selection criteria. Click <b>+ New</b> in the toolbar to create an item record.
                     </td>
                   </tr>
@@ -775,7 +838,7 @@
                             :title="item.track_stock === false ? 'Location Only (No Stock Tracking)' : (item.is_low_stock ? 'Below Minimum Stock' : (item.quantity_reserved > 0 ? 'Stock Partially Reserved' : 'Stock OK'))"
                             :class="item.track_stock === false ? 'status-dot-gray' : (item.is_low_stock ? 'status-dot-red' : (item.quantity_reserved > 0 ? 'status-dot-yellow' : 'status-dot-green'))"></span>
                     </td>
-                    <td class="font-mono text-[11.5px] text-[#003e70] font-semibold" x-text="item.sku_mpn || `String(item.id).padStart(4, '0')`"></td>
+                    <td class="font-mono text-[11.5px] text-[#003e70] font-semibold" x-text="item.sku_mpn || String(item.id).padStart(4, '0')"></td>
                     <td>
                       <div class="flex items-center gap-2">
                         <span class="font-semibold text-slate-900" x-text="item.name"></span>
@@ -806,7 +869,8 @@
                       </span>
                       <span x-show="!item.category_name" class="text-slate-400">—</span>
                     </td>
-                    <td class="text-slate-800" x-text="item.location_path || '—'"></td>
+                    <td :class="item.location_path ? 'text-slate-800' : 'text-amber-700 font-semibold italic'"
+                        x-text="item.location_path || 'Unassigned'"></td>
                     <td class="text-slate-600" x-text="item.bin_detail || '—'"></td>
 
                     <!-- Stock Columns -->
@@ -821,6 +885,8 @@
                     <td class="text-center text-slate-600" x-text="item.track_stock === false ? '—' : item.unit"></td>
                     <td class="text-right font-mono text-slate-700"
                         x-text="item.unit_price > 0 ? `€${Number(item.unit_price).toFixed(2)}` : '—'"></td>
+                    <td class="text-right font-mono font-semibold text-[#003e70]"
+                        x-text="item.total_value > 0 ? `€${Number(item.total_value).toFixed(2)}` : '—'"></td>
 
                     <td class="text-center">
                       <span x-show="item.attachments && item.attachments.length > 0"
@@ -3279,6 +3345,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=16"></script>
+  <script src="/static/app.js?v=17"></script>
 </body>
 </html>

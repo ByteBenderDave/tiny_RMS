@@ -1049,6 +1049,12 @@ def list_items(
     q: Optional[str] = None,
     category_id: Optional[int] = None,
     location_id: Optional[int] = None,
+    unassigned_location: bool = False,
+    assigned_location: bool = False,
+    uncategorized: bool = False,
+    master_filter: Optional[str] = None,
+    sort_by: Optional[str] = None,
+    sort_dir: str = "asc",
     low_stock_only: bool = False,
     checked_out_only: bool = False,
     current_user: User = Depends(get_current_user),
@@ -1056,9 +1062,18 @@ def list_items(
 ):
     _, by_id, _, get_full_path, get_subtree_ids = build_location_maps(db)
     query = db.query(Item)
-    if category_id:
+    mf = (master_filter or "").strip().lower()
+
+    if uncategorized or mf == "no_category":
+        query = query.filter(Item.category_id.is_(None))
+    elif category_id:
         query = query.filter(Item.category_id == category_id)
-    if location_id:
+
+    if unassigned_location or mf == "no_location":
+        query = query.filter(Item.location_id.is_(None))
+    elif assigned_location or mf == "has_location":
+        query = query.filter(Item.location_id.isnot(None))
+    elif location_id:
         subtree_ids = get_subtree_ids(location_id)
         target_loc = by_id.get(location_id)
         if target_loc and target_loc.parent_id is not None:
@@ -1073,21 +1088,75 @@ def list_items(
             query = query.filter(Item.location_id.in_(subtree_ids))
     items = query.order_by(Item.name).all()
 
-    filtered = [
-        item
-        for item in items
-        if (
-            not low_stock_only
-            or (item.track_stock and item.min_stock > 0 and item.quantity_available < item.min_stock)
-        )
-        and (not checked_out_only or bool((item.checked_out_by or "").strip()))
-    ]
+    eff_low_stock = low_stock_only or (mf == "low_stock")
+    eff_checked_out = checked_out_only or (mf == "checked_out")
+
+    def _matches_master_filter(it: Item) -> bool:
+        if eff_low_stock and not (it.track_stock and it.min_stock > 0 and it.quantity_available < it.min_stock):
+            return False
+        if eff_checked_out and not bool((it.checked_out_by or "").strip()):
+            return False
+        if mf == "out_of_stock" and not (it.track_stock and it.quantity_available <= 0):
+            return False
+        if mf == "in_stock" and not (it.track_stock and it.quantity_available > 0):
+            return False
+        if mf == "untracked" and bool(it.track_stock):
+            return False
+        if mf == "no_image" and bool(it.image_blob):
+            return False
+        if mf == "has_image" and not bool(it.image_blob):
+            return False
+        if mf == "has_docs" and len(it.attachments or []) == 0:
+            return False
+        if mf == "no_docs" and len(it.attachments or []) > 0:
+            return False
+        if mf == "priced" and float(it.unit_price or 0.0) <= 0:
+            return False
+        if mf == "unpriced" and float(it.unit_price or 0.0) > 0:
+            return False
+        return True
+
+    filtered = [item for item in items if _matches_master_filter(item)]
 
     if q and q.strip():
         ranked = rank_items(q, filtered, get_full_path)
-        return [serialize_item(it, get_full_path, meta) for it, meta in ranked]
+        serialized = [serialize_item(it, get_full_path, meta) for it, meta in ranked]
+    else:
+        serialized = [serialize_item(it, get_full_path, None) for it in filtered]
 
-    return [serialize_item(it, get_full_path, None) for it in filtered]
+    sb = (sort_by or "").strip().lower()
+    if sb and sb != "relevance":
+        reverse = (sort_dir or "asc").strip().lower() == "desc"
+
+        def _sort_key(d: dict):
+            if sb in ("item_no", "id", "sku_mpn"):
+                raw_sku = str(d.get("sku_mpn") or "")
+                return (0, int(raw_sku)) if raw_sku.isdigit() else (1, d.get("id") or 0)
+            if sb == "name":
+                return (d.get("name") or "").lower()
+            if sb == "category":
+                return (d.get("category_name") or "\uffff").lower()
+            if sb == "location":
+                return (d.get("location_path") or "\uffff").lower()
+            if sb == "bin":
+                return (d.get("bin_detail") or "\uffff").lower()
+            if sb == "available":
+                return d.get("quantity_available") if d.get("track_stock") is not False else -1
+            if sb == "reserved":
+                return d.get("quantity_reserved") if d.get("track_stock") is not False else -1
+            if sb in ("total", "quantity_total"):
+                return d.get("quantity_total") if d.get("track_stock") is not False else -1
+            if sb == "unit_price":
+                return float(d.get("unit_price") or 0.0)
+            if sb in ("total_value", "value"):
+                return float(d.get("total_value") or 0.0)
+            if sb == "updated_at":
+                return d.get("updated_at") or ""
+            return (d.get("name") or "").lower()
+
+        serialized.sort(key=_sort_key, reverse=reverse)
+
+    return serialized
 
 
 @app.get("/api/items/{item_id}")
