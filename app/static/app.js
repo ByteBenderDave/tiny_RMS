@@ -686,14 +686,18 @@ function tinyRMS() {
         params.set("category_id", this.filters.category_id);
       }
       if (this.filters.master_filter) params.set("master_filter", this.filters.master_filter);
-      if (this.filters.sort_by) params.set("sort_by", this.filters.sort_by);
-      if (this.filters.sort_dir) params.set("sort_dir", this.filters.sort_dir);
+      const hasSearch = Boolean((this.filters.q || "").trim());
+      if (!hasSearch) this._manualSortDuringSearch = false;
+      const effectiveSortBy = hasSearch && !this._manualSortDuringSearch ? "relevance" : this.filters.sort_by;
+      if (effectiveSortBy) params.set("sort_by", effectiveSortBy);
+      if (this.filters.sort_dir && effectiveSortBy !== "relevance") params.set("sort_dir", this.filters.sort_dir);
       if (this.filters.low_stock_only) params.set("low_stock_only", "true");
       if (this.filters.checked_out_only) params.set("checked_out_only", "true");
       this.items = await this.api(`/api/items?${params.toString()}`);
     },
 
     setSortColumn(col, defaultDir = "asc") {
+      if ((this.filters.q || "").trim()) this._manualSortDuringSearch = true;
       if (this.filters.sort_by === col) {
         this.filters.sort_dir = this.filters.sort_dir === "asc" ? "desc" : "asc";
       } else {
@@ -704,6 +708,7 @@ function tinyRMS() {
     },
 
     onSortBySelectChange() {
+      if ((this.filters.q || "").trim()) this._manualSortDuringSearch = true;
       const descDefaults = ["total_value", "unit_price", "available", "total", "updated_at"];
       if (descDefaults.includes(this.filters.sort_by)) {
         this.filters.sort_dir = "desc";
@@ -714,11 +719,13 @@ function tinyRMS() {
     },
 
     toggleSortDir() {
+      if ((this.filters.q || "").trim()) this._manualSortDuringSearch = true;
       this.filters.sort_dir = this.filters.sort_dir === "asc" ? "desc" : "asc";
       this.loadItems();
     },
 
     resetInventoryFilters() {
+      this._manualSortDuringSearch = false;
       this.filters = {
         q: "",
         location_id: "",

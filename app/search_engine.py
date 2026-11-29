@@ -184,7 +184,8 @@ def rank_items(query: str, items: list, get_full_path) -> List[Tuple[object, dic
         except Exception:
             q_vec = None
 
-    SEMANTIC_THRESHOLD = 0.36
+    SEMANTIC_THRESHOLD = 0.40
+    SEMANTIC_WITH_EXACT_THRESHOLD = 0.65
     scored_results: List[Tuple[float, object, dict]] = []
 
     for item in items:
@@ -192,45 +193,55 @@ def rank_items(query: str, items: list, get_full_path) -> List[Tuple[object, dic
         cat_name = item.category.name if item.category else ""
         attr_text = " ".join(f"{k} {v}" for k, v in (item.attributes or {}).items() if v is not None)
 
-        primary_text = f"{item.name} {item.sku_mpn}".lower()
-        secondary_text = " ".join(
+        name_lower = (item.name or "").lower()
+        sku_lower = (item.sku_mpn or "").lower()
+        primary_text = f"{name_lower} {sku_lower}"
+        meta_text = " ".join(
             [
                 item.description or "",
                 cat_name,
                 item.tags or "",
-                loc_path,
-                item.bin_detail or "",
                 item.supplier_name or "",
                 attr_text,
             ]
         ).lower()
-        all_field_text = f"{primary_text} {secondary_text}"
+        location_text = f"{loc_path} {item.bin_detail or ''}".lower()
+        all_field_text = f"{primary_text} {meta_text} {location_text}"
 
-        # 1. Exact & Normalized Alphanumeric MPN/Field Signal
+        # 1. Exact & Normalized Alphanumeric MPN/Field Signal (tiered by field importance)
         exact_score = 0.0
-        if q_lower in primary_text:
-            exact_score = 1.0 if q_lower == item.name.lower() or q_lower == item.sku_mpn.lower() else 0.97
+        if q_lower == name_lower or (sku_lower and q_lower == sku_lower):
+            exact_score = 1.0
+        elif name_lower.startswith(q_lower) or re.search(rf"\b{re.escape(q_lower)}\b", name_lower):
+            exact_score = 0.97
+        elif q_lower in primary_text:
+            exact_score = 0.94
         elif q_alnum and len(q_alnum) >= 3 and q_alnum in _alnum(primary_text):
-            exact_score = 0.95
-        elif q_lower in secondary_text:
-            exact_score = 0.92
-        elif len(q_tokens) > 1 and all(tok in all_field_text for tok in q_tokens):
-            exact_score = 0.89
+            exact_score = 0.91
+        elif len(q_tokens) > 1 and all(tok in primary_text for tok in q_tokens):
+            exact_score = 0.90
+        elif q_lower in meta_text:
+            exact_score = 0.85
+        elif len(q_tokens) > 1 and all(tok in f"{primary_text} {meta_text}" for tok in q_tokens):
+            exact_score = 0.82
+        elif q_lower in location_text or (len(q_tokens) > 1 and all(tok in all_field_text for tok in q_tokens)):
+            exact_score = 0.76
 
         # 2. Datasheet PDF Full-Text Signal
         ds_score, ds_snippet = _find_datasheet_match(q_lower, q_tokens, item)
+        if ds_score > 0:
+            ds_score = min(0.83, ds_score * 0.90)
 
-        # 3. RapidFuzz Typo-Tolerance Signal
+        # 3. RapidFuzz Typo-Tolerance Signal (word/title similarity, avoid partial-substring noise)
         fuzzy_score = 0.0
         if len(q_lower) >= 4 and exact_score == 0.0:
-            name_fuzz = max(
-                fuzz.WRatio(q_lower, item.name.lower()),
-                fuzz.token_set_ratio(q_lower, f"{item.name} {cat_name} {item.tags}".lower()),
-            )
-            sku_fuzz = fuzz.ratio(q_alnum, _alnum(item.sku_mpn)) if item.sku_mpn and len(q_alnum) >= 4 else 0.0
-            best_fuzz = max(name_fuzz, sku_fuzz)
-            if best_fuzz >= 80.0:
-                fuzzy_score = 0.65 + (best_fuzz - 80.0) / 20.0 * 0.22  # maps 80..100 -> 0.65..0.87
+            name_tokens = [t for t in re.split(r"[^a-z0-9]+", name_lower) if len(t) >= 3]
+            token_fuzz = max((fuzz.ratio(q_lower, tok) for tok in name_tokens), default=0.0)
+            full_fuzz = fuzz.token_set_ratio(q_lower, f"{name_lower} {item.tags or ''}".lower())
+            sku_fuzz = fuzz.ratio(q_alnum, _alnum(sku_lower)) if sku_lower and len(q_alnum) >= 4 else 0.0
+            best_fuzz = max(token_fuzz, full_fuzz, sku_fuzz)
+            if best_fuzz >= 84.0:
+                fuzzy_score = 0.60 + (best_fuzz - 84.0) / 16.0 * 0.14  # maps 84..100 -> 0.60..0.74
 
         # 4. Multilingual Neural Semantic Similarity Signal
         sem_cosine = 0.0
@@ -243,16 +254,17 @@ def rank_items(query: str, items: list, get_full_path) -> List[Tuple[object, dic
                 cos_full = float(np.dot(v_full, q_vec))
                 sem_cosine = max(cos_title, cos_full * 0.96)
                 if sem_cosine >= SEMANTIC_THRESHOLD:
-                    sem_score = sem_cosine
+                    # Keep semantic-only matches strictly below exact/location/fuzzy matches
+                    sem_score = 0.40 + (sem_cosine - SEMANTIC_THRESHOLD) / (1.0 - SEMANTIC_THRESHOLD) * 0.18
 
         best_score = max(exact_score, ds_score, fuzzy_score, sem_score)
         if best_score <= 0.0:
             continue
 
-        # Small tie-breaker boost when multiple signals agree (e.g., fuzzy + semantic)
+        # Small tie-breaker boost within the same tier when multiple signals agree
         combined_score = min(
             1.0,
-            best_score + 0.03 * sum(1 for s in (exact_score, ds_score, fuzzy_score, sem_score) if s > 0),
+            best_score + 0.01 * sum(1 for s in (exact_score, ds_score, fuzzy_score, sem_score) if s > 0),
         )
 
         if exact_score >= max(ds_score, fuzzy_score, sem_score):
@@ -269,7 +281,7 @@ def rank_items(query: str, items: list, get_full_path) -> List[Tuple[object, dic
                 "match_label": "Datasheet",
                 "snippet": ds_snippet,
             }
-        elif fuzzy_score >= sem_score and fuzzy_score >= 0.72:
+        elif fuzzy_score >= sem_score and fuzzy_score >= 0.60:
             meta = {
                 "score": round(combined_score, 3),
                 "match_type": "fuzzy",
@@ -283,9 +295,22 @@ def rank_items(query: str, items: list, get_full_path) -> List[Tuple[object, dic
                 "match_type": "semantic",
                 "match_label": f"Semantic {pct}%",
                 "snippet": "",
+                "_sem_cosine": sem_cosine,
             }
 
         scored_results.append((combined_score, item, meta))
+
+    # If exact/primary matches exist, prune weak semantic-only noise
+    has_strong_exact = any(m["match_type"] == "exact" and s >= 0.85 for s, _, m in scored_results)
+    if has_strong_exact:
+        scored_results = [
+            (s, it, m)
+            for s, it, m in scored_results
+            if m["match_type"] != "semantic" or m.get("_sem_cosine", 0.0) >= SEMANTIC_WITH_EXACT_THRESHOLD
+        ]
+
+    for _, _, m in scored_results:
+        m.pop("_sem_cosine", None)
 
     scored_results.sort(key=lambda entry: (entry[0], entry[1].name.lower()), reverse=True)
     return [(it, meta) for _, it, meta in scored_results]
