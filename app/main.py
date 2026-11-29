@@ -1287,6 +1287,77 @@ def purge_items_batch(
     return {"ok": True, "deleted_count": len(deleted_ids), "deleted_ids": deleted_ids}
 
 
+@app.post("/api/items/bulk-assign")
+def bulk_assign_items(
+    payload: Dict[str, Any] = Body(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Batch-assigns Storage Location (+ Child Bin) and/or Category to multiple items at once."""
+    raw_ids = payload.get("item_ids") or []
+    unique_ids = list({int(i) for i in raw_ids if i})
+    if not unique_ids:
+        raise HTTPException(status_code=400, detail="No items selected")
+
+    found = db.query(Item).filter(Item.id.in_(unique_ids)).all()
+    if not found:
+        raise HTTPException(status_code=404, detail="Selected items not found")
+
+    assign_loc = bool(payload.get("assign_location"))
+    assign_cat = bool(payload.get("assign_category"))
+    if not assign_loc and not assign_cat:
+        raise HTTPException(status_code=400, detail="Choose a Storage Location or Category to assign")
+
+    target_loc_id: Optional[int] = None
+    synced_bin = ""
+    if assign_loc:
+        raw_loc = payload.get("location_id")
+        target_loc_id = int(raw_loc) if raw_loc not in (None, "", 0, "0", "CLEAR") else None
+        raw_bin = str(payload.get("bin_detail") or "").strip() if target_loc_id else ""
+        if target_loc_id:
+            synced_bin = validate_and_sync_bin_child(db, target_loc_id, raw_bin)
+
+    target_cat_id: Optional[int] = None
+    if assign_cat:
+        raw_cat = payload.get("category_id")
+        target_cat_id = int(raw_cat) if raw_cat not in (None, "", 0, "0", "CLEAR") else None
+        if target_cat_id:
+            cat_obj = db.query(Category).filter(Category.id == target_cat_id).first()
+            if not cat_obj:
+                raise HTTPException(status_code=404, detail="Selected Category not found")
+
+    _, _, _, get_full_path, _ = build_location_maps(db)
+
+    for it in found:
+        if assign_loc:
+            old_path = get_full_path(it.location_id) or "Unassigned"
+            old_bin = it.bin_detail or ""
+            it.location_id = target_loc_id
+            it.bin_detail = synced_bin
+            new_path = get_full_path(target_loc_id) or "Unassigned"
+            if old_path != new_path or old_bin != synced_bin:
+                old_label = f"{old_path}{f' [{old_bin}]' if old_bin else ''}"
+                new_label = f"{new_path}{f' [{synced_bin}]' if synced_bin else ''}"
+                db.add(
+                    StockLog(
+                        item_id=it.id,
+                        user_id=current_user.id,
+                        delta=0,
+                        movement_type="TRANSFER",
+                        reason=f"Bulk location assign: {old_label} -> {new_label}"[:300],
+                    )
+                )
+        if assign_cat:
+            it.category_id = target_cat_id
+
+    db.flush()
+    _, _, _, get_full_path_after, _ = build_location_maps(db)
+    for it in found:
+        it.embedding_blob = compute_item_embedding_blob(it, get_full_path_after(it.location_id))
+    db.commit()
+    return {"ok": True, "updated_count": len(found)}
+
+
 @app.delete("/api/items/{item_id}")
 def delete_item(
     item_id: int,

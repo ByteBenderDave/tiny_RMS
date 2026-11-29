@@ -242,12 +242,57 @@
         </div>
 
         <div class="flex items-center justify-between pt-0.5 text-xs">
-          <button x-show="filters.q || filters.location_id || filters.category_id || filters.master_filter || filters.low_stock_only"
-                  @click="resetMobileFilters()"
-                  class="text-[11px] font-bold text-[#005a9e] underline">
-            Reset Filters
-          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" @click="mobileBulkMode = !mobileBulkMode; if(!mobileBulkMode) bulkSelectedIds = []"
+                    :class="mobileBulkMode ? 'rms-btn-primary' : 'rms-btn'"
+                    class="py-1 px-2 text-[11px] font-bold">
+              <span x-text="mobileBulkMode ? `Cancel Bulk (${bulkSelectedIds.length})` : 'Bulk Select'"></span>
+            </button>
+            <button x-show="filters.q || filters.location_id || filters.category_id || filters.master_filter || filters.low_stock_only"
+                    @click="resetMobileFilters()"
+                    class="text-[11px] font-bold text-[#005a9e] underline">
+              Reset Filters
+            </button>
+          </div>
           <span class="text-[11px] text-slate-500 ml-auto" x-text="`${items.length} item(s)`"></span>
+        </div>
+      </div>
+
+      <!-- Mobile Bulk Assign Location / Category Card -->
+      <div x-show="mobileBulkMode && bulkSelectedIds.length > 0" x-cloak
+           class="bg-[#dcebfa] border-2 border-[#005a9e] rounded p-3 shadow-sm space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-extrabold text-[#003e70]" x-text="`${bulkSelectedIds.length} item(s) selected`"></span>
+          <button type="button" @click="openScanner('bulk_location')"
+                  class="rms-btn py-1 px-2.5 text-[11px] font-bold text-[#005a9e]">
+            Scan Shelf / Crate QR to Move
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <select x-model="bulkAssignForm.location_id" @change="bulkAssignForm.bin_detail = ''" class="rms-input text-xs">
+            <option value="">[Keep Location]</option>
+            <option value="CLEAR">[Set Unassigned]</option>
+            <template x-for="loc in locations" :key="loc.id">
+              <option :value="loc.id" x-text="loc.full_path"></option>
+            </template>
+          </select>
+          <input type="text" x-model="bulkAssignForm.bin_detail"
+                 :disabled="!bulkAssignForm.location_id || bulkAssignForm.location_id === 'CLEAR'"
+                 placeholder="Child Bin (opt.)"
+                 class="rms-input text-xs disabled:bg-slate-100" />
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <select x-model="bulkAssignForm.category_id" class="rms-input text-xs">
+            <option value="">[Keep Category]</option>
+            <option value="CLEAR">[Uncategorized]</option>
+            <template x-for="cat in categories" :key="cat.id">
+              <option :value="cat.id" x-text="cat.name"></option>
+            </template>
+          </select>
+          <button type="button" @click="applyMobileBulkAssign()"
+                  class="rms-btn-primary py-1.5 text-xs font-bold">
+            Apply to Selected
+          </button>
         </div>
       </div>
 
@@ -282,8 +327,14 @@
 
       <div class="space-y-2">
         <template x-for="item in items" :key="item.id">
-          <div @click="openItemDetail(item)"
-               class="bg-white border border-[#c2c9d1] active:bg-[#eaf3fc] rounded p-3 shadow-sm flex items-center justify-between gap-3">
+          <div @click="mobileBulkMode ? toggleBulkSelectItem(item.id) : openItemDetail(item)"
+               :class="bulkSelectedIds.includes(item.id) ? 'border-2 border-[#005a9e] bg-[#eaf3fc]' : 'border border-[#c2c9d1] bg-white'"
+               class="active:bg-[#eaf3fc] rounded p-3 shadow-sm flex items-center justify-between gap-3">
+            <div x-show="mobileBulkMode" class="flex-shrink-0" @click.stop>
+              <input type="checkbox" class="w-4 h-4"
+                     :checked="bulkSelectedIds.includes(item.id)"
+                     @change="toggleBulkSelectItem(item.id)" />
+            </div>
             <img x-show="item.has_image && item.image_url"
                  :src="item.image_url"
                  class="w-12 h-12 rounded border border-slate-200 object-cover flex-shrink-0 bg-slate-50" />
@@ -308,7 +359,7 @@
 
               <div class="flex flex-wrap items-center gap-1.5 text-xs">
                 <span class="font-mono text-[11px] font-semibold text-[#003e70] bg-[#f0f5fa] px-1.5 py-0.5 border border-[#c5d7eb] rounded-sm"
-                      x-text="item.sku_mpn || `String(item.id).padStart(4, '0')`"></span>
+                      x-text="item.sku_mpn || String(item.id).padStart(4, '0')"></span>
                 <span x-show="item.category_name"
                       class="text-[11px] px-1.5 py-0.5 border rounded-sm"
                       :style="`background-color: ${item.category_color}18; border-color: ${item.category_color}66`"
@@ -777,7 +828,10 @@
     <div class="rms-header-grad text-white px-3.5 h-12 flex items-center justify-between flex-shrink-0">
       <button @click="detailItem = null" class="px-2.5 py-1 bg-white/15 rounded text-xs font-bold">Back</button>
       <span class="font-bold text-sm truncate px-2" x-text="detailItem?.name"></span>
-      <button @click="openItemForm(detailItem)" class="px-2.5 py-1 bg-white/15 rounded text-xs font-bold">Edit</button>
+      <div class="flex items-center gap-1.5">
+        <button @click="cloneMobileItem(detailItem)" class="px-2 py-1 bg-white/15 rounded text-xs font-bold">Clone</button>
+        <button @click="openItemForm(detailItem)" class="px-2.5 py-1 bg-white/15 rounded text-xs font-bold">Edit</button>
+      </div>
     </div>
 
     <div class="flex-1 overflow-y-auto p-3 space-y-3">
@@ -785,7 +839,7 @@
         <div class="flex items-start justify-between gap-2">
           <div>
             <span class="font-mono text-xs font-bold text-[#003e70] bg-[#f0f5fa] px-2 py-0.5 border border-[#c5d7eb] rounded-sm"
-                  x-text="detailItem?.sku_mpn || `String(detailItem?.id || '').padStart(4, '0')`"></span>
+                  x-text="detailItem?.sku_mpn || String(detailItem?.id || '').padStart(4, '0')"></span>
             <h3 class="text-base font-extrabold text-slate-900 mt-1" x-text="detailItem?.name"></h3>
           </div>
           <button type="button" @click="openMobileLabelModal('item', detailItem)"
@@ -1461,6 +1515,6 @@
     </div>
   </div>
 
-  <script src="/static/mobile.js?v=15"></script>
+  <script src="/static/mobile.js?v=16"></script>
 </body>
 </html>

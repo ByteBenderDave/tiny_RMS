@@ -26,6 +26,14 @@ function tinyRMSMobile() {
       low_stock_only: false,
     },
 
+    mobileBulkMode: false,
+    bulkSelectedIds: [],
+    bulkAssignForm: {
+      location_id: "",
+      bin_detail: "",
+      category_id: "",
+    },
+
     detailItem: null,
     showItemModal: false,
     binDropdownOpen: false,
@@ -438,6 +446,78 @@ function tinyRMSMobile() {
     async openItemDetail(item) {
       await this.stopLiveCamera();
       this.detailItem = await this.api(`/api/items/${item.id}`);
+    },
+
+    cloneMobileItem(src) {
+      if (!src) return;
+      this.detailItem = null;
+      this.itemForm = {
+        id: null,
+        name: `${src.name} (Copy)`,
+        sku_mpn: "",
+        description: src.description || "",
+        category_id: src.category_id || "",
+        location_id: src.location_id || "",
+        bin_detail: src.bin_detail || "",
+        track_stock: src.track_stock !== false,
+        quantity_total: src.track_stock !== false ? Number(src.quantity_total) || 1 : 0,
+        min_stock: src.min_stock || 0,
+        unit: src.unit || "pcs",
+        unit_price: src.unit_price || 0,
+      };
+      this.binDropdownOpen = false;
+      this.pendingImageBlob = null;
+      this.removeExistingImage = false;
+      this.pendingPdfFiles = [];
+      this.photoPreviewUrl = null;
+      this.photoSizeKB = 0;
+      this.showItemModal = true;
+      this.notify(`Cloning "${src.name}"`);
+    },
+
+    toggleBulkSelectItem(itemId) {
+      const idx = this.bulkSelectedIds.indexOf(itemId);
+      if (idx >= 0) this.bulkSelectedIds.splice(idx, 1);
+      else this.bulkSelectedIds.push(itemId);
+    },
+
+    async applyMobileBulkAssign() {
+      if (this.bulkSelectedIds.length === 0) return;
+      const assignLocation = Boolean(this.bulkAssignForm.location_id);
+      const assignCategory = Boolean(this.bulkAssignForm.category_id);
+      if (!assignLocation && !assignCategory) {
+        this.notify("Choose a Location or Category first", "error");
+        return;
+      }
+      try {
+        const res = await this.api("/api/items/bulk-assign", {
+          method: "POST",
+          body: JSON.stringify({
+            item_ids: this.bulkSelectedIds,
+            assign_location: assignLocation,
+            location_id:
+              this.bulkAssignForm.location_id && this.bulkAssignForm.location_id !== "CLEAR"
+                ? Number(this.bulkAssignForm.location_id)
+                : null,
+            bin_detail:
+              this.bulkAssignForm.location_id && this.bulkAssignForm.location_id !== "CLEAR"
+                ? this.bulkAssignForm.bin_detail
+                : "",
+            assign_category: assignCategory,
+            category_id:
+              this.bulkAssignForm.category_id && this.bulkAssignForm.category_id !== "CLEAR"
+                ? Number(this.bulkAssignForm.category_id)
+                : null,
+          }),
+        });
+        this.notify(`Updated ${res.updated_count} item(s)`);
+        this.bulkSelectedIds = [];
+        this.mobileBulkMode = false;
+        this.bulkAssignForm = { location_id: "", bin_detail: "", category_id: "" };
+        await this.refreshAll();
+      } catch (e) {
+        this.notify(e.message, "error");
+      }
     },
 
     openItemForm(item = null, prefillLocationId = null) {
@@ -1306,6 +1386,19 @@ function tinyRMSMobile() {
 
       try {
         const lookup = await this.api(`/api/scan/lookup?code=${encodeURIComponent(code)}`);
+
+        // If user is in bulk-assign scan mode and scanned a shelf or crate QR, move all selected items into that location!
+        if ((this.scanTarget === "bulk_location" || (this.mobileBulkMode && this.bulkSelectedIds.length > 0)) && lookup.match_type === "location") {
+          await this.stopLiveCamera();
+          const hasSub = this.locations.some((l) => l.parent_id === lookup.id);
+          this.bulkAssignForm.location_id = String(lookup.parent_id && !hasSub ? lookup.parent_id : lookup.id);
+          this.bulkAssignForm.bin_detail = lookup.parent_id && !hasSub ? lookup.name : "";
+          this.scanTarget = "lookup";
+          this.activeTab = "inventory";
+          await this.applyMobileBulkAssign();
+          this.notify(`Moved selected item(s) to ${lookup.full_path}`);
+          return;
+        }
 
         // If user was creating/editing an item when scanning a shelf or crate QR, put that item into that location!
         if (

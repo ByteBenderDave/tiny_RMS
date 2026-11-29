@@ -39,6 +39,13 @@ function tinyRMS() {
       checked_out_only: false,
     },
 
+    bulkSelectedIds: [],
+    bulkAssignForm: {
+      location_id: "",
+      bin_detail: "",
+      category_id: "",
+    },
+
     detailItem: null,
     previewAttachment: null,
     itemLogs: [],
@@ -613,6 +620,110 @@ function tinyRMS() {
     closeItemModal() {
       this.stopPhotoWebcam();
       this.showItemModal = false;
+    },
+
+    cloneItem(src) {
+      if (!src) return;
+      const attrs = Object.entries(src.attributes || {}).map(([key, value]) => ({
+        key,
+        value: String(value ?? ""),
+      }));
+      this.itemForm = {
+        id: null,
+        name: `${src.name} (Copy)`,
+        sku_mpn: "",
+        description: src.description || "",
+        category_id: src.category_id ? String(src.category_id) : "",
+        location_id: src.location_id ? String(src.location_id) : "",
+        bin_detail: src.bin_detail || "",
+        track_stock: src.track_stock !== false,
+        quantity_total: src.track_stock !== false ? Number(src.quantity_total) || 1 : 0,
+        min_stock: src.min_stock || 0,
+        unit: src.unit || "pcs",
+        unit_price: src.unit_price || 0,
+        supplier_name: src.supplier_name || "",
+        supplier_url: src.supplier_url || "",
+        datasheet_url: src.datasheet_url || "",
+        tags: src.tags || "",
+        attrList: attrs,
+      };
+      this.binDropdownOpen = false;
+      this.binFilterByTyped = false;
+      this.stopPhotoWebcam();
+      this.pendingImageBlob = null;
+      this.removeExistingImage = false;
+      this.pendingPdfFiles = [];
+      this.photoPreviewUrl = null;
+      this.photoSizeKB = 0;
+      this.showItemModal = true;
+      this.notify(`Cloning "${src.name}" — adjust fields and click Save`);
+    },
+
+    toggleBulkSelectItem(itemId) {
+      const idx = this.bulkSelectedIds.indexOf(itemId);
+      if (idx >= 0) {
+        this.bulkSelectedIds.splice(idx, 1);
+      } else {
+        this.bulkSelectedIds.push(itemId);
+      }
+    },
+
+    toggleBulkSelectAll(ev) {
+      if (ev.target.checked) {
+        this.bulkSelectedIds = this.items.map((i) => i.id);
+      } else {
+        this.bulkSelectedIds = [];
+      }
+    },
+
+    async applyBulkAssign() {
+      if (this.bulkSelectedIds.length === 0) return;
+      const assignLocation = Boolean(this.bulkAssignForm.location_id);
+      const assignCategory = Boolean(this.bulkAssignForm.category_id);
+      if (!assignLocation && !assignCategory) {
+        this.notify("Select a Storage Location or Category to assign first", "error");
+        return;
+      }
+      try {
+        const res = await this.api("/api/items/bulk-assign", {
+          method: "POST",
+          body: JSON.stringify({
+            item_ids: this.bulkSelectedIds,
+            assign_location: assignLocation,
+            location_id:
+              this.bulkAssignForm.location_id && this.bulkAssignForm.location_id !== "CLEAR"
+                ? Number(this.bulkAssignForm.location_id)
+                : null,
+            bin_detail:
+              this.bulkAssignForm.location_id && this.bulkAssignForm.location_id !== "CLEAR"
+                ? this.bulkAssignForm.bin_detail
+                : "",
+            assign_category: assignCategory,
+            category_id:
+              this.bulkAssignForm.category_id && this.bulkAssignForm.category_id !== "CLEAR"
+                ? Number(this.bulkAssignForm.category_id)
+                : null,
+          }),
+        });
+        this.notify(`Updated ${res.updated_count} item(s)`);
+        this.bulkSelectedIds = [];
+        this.bulkAssignForm = { location_id: "", bin_detail: "", category_id: "" };
+        await this.refreshAll();
+        if (this.detailItem) {
+          this.detailItem = await this.api(`/api/items/${this.detailItem.id}`);
+        }
+      } catch (e) {
+        this.notify(e.message, "error");
+      }
+    },
+
+    async printBulkSelectedLabels() {
+      if (this.bulkSelectedIds.length === 0) return;
+      const selectedObjs = this.items.filter((i) => this.bulkSelectedIds.includes(i.id));
+      for (const it of selectedObjs) {
+        await this.directBtPrintObject("item", it);
+        await new Promise((r) => setTimeout(r, 450));
+      }
     },
 
     async compressImageBlobMax1MB(sourceFileOrCanvas) {
@@ -2560,7 +2671,20 @@ function tinyRMS() {
       try {
         const lookup = await this.api(`/api/scan/lookup?code=${encodeURIComponent(code)}`);
 
-        // 1. If Create/Edit Item dialog is currently open and a shelf/crate QR is scanned,
+        // 1. Bulk Assign Location via Scanned Shelf / Crate QR
+        if ((this.webcamTarget === "bulk_location" || (!this.showItemModal && this.bulkSelectedIds.length > 0)) && lookup.match_type === "location") {
+          const hasSub = this.locations.some((l) => l.parent_id === lookup.id);
+          const locId = lookup.parent_id && !hasSub ? lookup.parent_id : lookup.id;
+          const binName = lookup.parent_id && !hasSub ? lookup.name : "";
+          await this.closeWebcamScanner();
+          this.bulkAssignForm.location_id = String(locId);
+          this.bulkAssignForm.bin_detail = binName;
+          await this.applyBulkAssign();
+          this.notify(`Moved selected item(s) to ${lookup.full_path}`);
+          return;
+        }
+
+        // 1b. If Create/Edit Item dialog is currently open and a shelf/crate QR is scanned,
         //    automatically assign the item to that location!
         if ((this.showItemModal || this.webcamTarget === "location_field") && lookup.match_type === "location") {
           this.assignScannedLocationToItemForm(lookup);

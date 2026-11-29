@@ -406,45 +406,6 @@
               class="px-1 text-[10px] bg-red-100 text-red-800 border border-red-400 font-semibold"
               x-text="restockList.length || dashboard.low_stock_count"></span>
       </button>
-
-      <button @click="activeTab = 'labels'"
-              :class="activeTab === 'labels'
-                ? 'bg-[#f8f9fa] text-[#003e70] font-bold border-t-2 border-t-[#005a9e] -mb-[1px] pb-[5px]'
-                : 'bg-[#ced6df] text-slate-700 hover:bg-[#e6ebf0] pb-[4px]'"
-              class="px-3.5 pt-1 text-xs border-x border-t border-[#b8c2cc] flex items-center gap-1.5"
-              style="border-radius: 2px 2px 0 0;">
-        <span>QR Labels</span>
-        <span x-show="labelQueue.length > 0"
-              class="px-1 text-[10px] bg-blue-100 text-[#003e70] border border-blue-400 font-semibold"
-              x-text="labelQueue.length"></span>
-      </button>
-
-      <button @click="openGlobalLedger()"
-              :class="activeTab === 'ledger'
-                ? 'bg-[#f8f9fa] text-[#003e70] font-bold border-t-2 border-t-[#005a9e] -mb-[1px] pb-[5px]'
-                : 'bg-[#ced6df] text-slate-700 hover:bg-[#e6ebf0] pb-[4px]'"
-              class="px-3.5 pt-1 text-xs border-x border-t border-[#b8c2cc] flex items-center gap-1.5"
-              style="border-radius: 2px 2px 0 0;">
-        <span>Stock Ledger</span>
-      </button>
-
-      <button @click="openAiInterface()"
-              :class="activeTab === 'ai'
-                ? 'bg-[#f8f9fa] text-[#003e70] font-bold border-t-2 border-t-[#005a9e] -mb-[1px] pb-[5px]'
-                : 'bg-[#ced6df] text-slate-700 hover:bg-[#e6ebf0] pb-[4px]'"
-              class="px-3.5 pt-1 text-xs border-x border-t border-[#b8c2cc] flex items-center gap-1.5"
-              style="border-radius: 2px 2px 0 0;">
-        <span>Cloud AI Interface</span>
-      </button>
-
-      <button @click="activeTab = 'backup'"
-              :class="activeTab === 'backup'
-                ? 'bg-[#f8f9fa] text-[#003e70] font-bold border-t-2 border-t-[#005a9e] -mb-[1px] pb-[5px]'
-                : 'bg-[#ced6df] text-slate-700 hover:bg-[#e6ebf0] pb-[4px]'"
-              class="px-3.5 pt-1 text-xs border-x border-t border-[#b8c2cc] flex items-center gap-1.5"
-              style="border-radius: 2px 2px 0 0;">
-        <span>Backup &amp; CSV</span>
-      </button>
     </div>
 
     <!-- 3. CONTEXTUAL ACTION TOOLBAR -->
@@ -463,6 +424,13 @@
                 class="rms-tb-btn" title="Edit Selected Record">
           <svg class="w-3.5 h-3.5 text-[#005a9e]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
           <span>Edit</span>
+        </button>
+
+        <button @click="cloneItem(detailItem)"
+                :disabled="activeTab !== 'inventory' || !detailItem"
+                class="rms-tb-btn" title="Clone / Duplicate Selected Item">
+          <svg class="w-3.5 h-3.5 text-[#005a9e]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span>Clone Item</span>
         </button>
 
         <button @click="toolbarDelete()"
@@ -485,18 +453,11 @@
 
         <div class="h-4 w-[1px] bg-[#c2c9d1] mx-1.5"></div>
 
-        <button @click="toolbarQR()"
-                :disabled="(activeTab === 'inventory' && !detailItem) || (activeTab === 'locations' && !selectedLocation) || (activeTab !== 'inventory' && activeTab !== 'locations')"
-                class="rms-tb-btn" title="Queue QR Label for Selected Record">
-          <svg class="w-3.5 h-3.5 text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>
-          <span>Queue QR Label</span>
-        </button>
-
         <button @click="toolbarDirectBtPrint()"
                 :disabled="blePrinting || (activeTab === 'inventory' && !detailItem) || (activeTab === 'locations' && !selectedLocation) || (activeTab !== 'inventory' && activeTab !== 'locations')"
-                class="rms-tb-btn" title="Directly Print QR Sticker to Bluetooth Printer (Phomemo M110)">
+                class="rms-tb-btn" title="Print QR Sticker for Selected Record">
           <span class="status-dot" :class="btConnectedName() ? 'status-dot-green' : 'status-dot-gray'"></span>
-          <span class="font-bold text-[#005a9e]" x-text="blePrinting ? 'BT Printing...' : 'BT Print QR'"></span>
+          <span class="font-bold text-[#005a9e]" x-text="blePrinting ? 'Printing...' : 'Print Label'"></span>
         </button>
 
         <button @click="openMovementModal(detailItem)"
@@ -599,19 +560,6 @@
                 <span>Disposition / Restock</span>
                 <span x-show="restockList.length > 0" class="text-[10px] px-1 bg-red-100 text-red-700 border border-red-300 font-bold" x-text="restockList.length"></span>
               </div>
-
-              <div @click="activeTab = 'labels'"
-                   :class="activeTab === 'labels' ? 'bg-[#cfe6fc] text-[#003e70] font-semibold border border-[#91c2f2]' : 'hover:bg-[#e8eff7] text-slate-700 border border-transparent'"
-                   class="px-2 py-1 cursor-pointer flex items-center justify-between" style="border-radius: 2px;">
-                <span>QR Label Print</span>
-                <span x-show="labelQueue.length > 0" class="text-[10px] text-[#005a9e] font-bold" x-text="labelQueue.length"></span>
-              </div>
-
-              <div @click="openGlobalLedger()"
-                   :class="activeTab === 'ledger' ? 'bg-[#cfe6fc] text-[#003e70] font-semibold border border-[#91c2f2]' : 'hover:bg-[#e8eff7] text-slate-700 border border-transparent'"
-                   class="px-2 py-1 cursor-pointer flex items-center justify-between" style="border-radius: 2px;">
-                <span>Global Stock Ledger</span>
-              </div>
             </div>
           </div>
 
@@ -632,7 +580,7 @@
             </div>
           </div>
 
-          <!-- Folder: System -->
+          <!-- Folder: System Administration -->
           <div>
             <div @click="treeOpen.system = !treeOpen.system"
                  class="px-1.5 py-1 font-bold text-slate-800 hover:bg-[#e2eaf3] cursor-pointer flex items-center gap-1">
@@ -640,6 +588,17 @@
               <span class="ml-1">System Administration</span>
             </div>
             <div x-show="treeOpen.system" class="pl-4 space-y-0.5">
+              <div @click="activeTab = 'labels'"
+                   :class="activeTab === 'labels' ? 'bg-[#cfe6fc] text-[#003e70] font-semibold border border-[#91c2f2]' : 'hover:bg-[#e8eff7] text-slate-700 border border-transparent'"
+                   class="px-2 py-1 cursor-pointer flex items-center justify-between" style="border-radius: 2px;">
+                <span>QR Labels</span>
+                <span x-show="labelQueue.length > 0" class="text-[10px] text-[#005a9e] font-bold" x-text="labelQueue.length"></span>
+              </div>
+              <div @click="openGlobalLedger()"
+                   :class="activeTab === 'ledger' ? 'bg-[#cfe6fc] text-[#003e70] font-semibold border border-[#91c2f2]' : 'hover:bg-[#e8eff7] text-slate-700 border border-transparent'"
+                   class="px-2 py-1 cursor-pointer flex items-center justify-between" style="border-radius: 2px;">
+                <span>Stock Ledger</span>
+              </div>
               <div @click="openAiInterface()"
                    :class="activeTab === 'ai' ? 'bg-[#cfe6fc] text-[#003e70] font-semibold border border-[#91c2f2]' : 'hover:bg-[#e8eff7] text-slate-700 border border-transparent'"
                    class="px-2 py-1 cursor-pointer flex items-center justify-between" style="border-radius: 2px;">
@@ -767,6 +726,58 @@
             </div>
           </div>
 
+          <!-- Bulk Assignment & Batch Print Strip (Shown when 1+ items checked) -->
+          <div x-show="bulkSelectedIds.length > 0" x-cloak
+               class="bg-[#dcebfa] border-b border-[#005a9e] px-3 py-2 flex flex-wrap items-center gap-2 flex-shrink-0 select-text">
+            <span class="px-2 py-0.5 bg-[#003e70] text-white font-bold text-xs"
+                  x-text="`${bulkSelectedIds.length} item(s) selected`"></span>
+
+            <span class="text-[11px] font-semibold text-[#003e70] ml-1">Assign Storage:</span>
+            <select x-model="bulkAssignForm.location_id" @change="bulkAssignForm.bin_detail = ''" class="rms-input max-w-[200px]">
+              <option value="">[Keep Current Location]</option>
+              <option value="CLEAR">[Clear / Set Unassigned]</option>
+              <template x-for="loc in locations" :key="loc.id">
+                <option :value="loc.id" x-text="loc.full_path"></option>
+              </template>
+            </select>
+
+            <input type="text" x-model="bulkAssignForm.bin_detail"
+                   :disabled="!bulkAssignForm.location_id || bulkAssignForm.location_id === 'CLEAR'"
+                   placeholder="Child Bin (optional)"
+                   class="rms-input w-36 disabled:bg-slate-100" />
+
+            <button type="button" @click="openWebcamScanner('bulk_location')"
+                    class="rms-btn py-0.5 px-2 text-[11px] font-bold text-[#005a9e]"
+                    title="Scan a Shelf or Crate QR Sticker to Move All Selected Items There">
+              Scan Shelf / Crate QR
+            </button>
+
+            <span class="text-[11px] font-semibold text-[#003e70] ml-1">Assign Category:</span>
+            <select x-model="bulkAssignForm.category_id" class="rms-input max-w-[170px]">
+              <option value="">[Keep Current Category]</option>
+              <option value="CLEAR">[Clear / Uncategorized]</option>
+              <template x-for="cat in categories" :key="cat.id">
+                <option :value="cat.id" x-text="cat.name"></option>
+              </template>
+            </select>
+
+            <button type="button" @click="applyBulkAssign()"
+                    class="rms-btn-primary py-0.5 px-3 text-xs font-bold">
+              Apply to Selected
+            </button>
+
+            <div class="ml-auto flex items-center gap-1.5">
+              <button type="button" @click="printBulkSelectedLabels()" :disabled="blePrinting"
+                      class="rms-btn py-0.5 px-2.5 text-[11px] font-bold text-[#005a9e]">
+                <span x-text="blePrinting ? 'Printing...' : `Print Labels (${bulkSelectedIds.length})`"></span>
+              </button>
+              <button type="button" @click="bulkSelectedIds = []"
+                      class="rms-btn py-0.5 px-2 text-[11px]">
+                Clear Selection
+              </button>
+            </div>
+          </div>
+
           <!-- Upper Pane: Dense Item Results Grid -->
           <div x-show="!detailMaximized || !detailItem"
                :class="detailItem ? 'h-[45%]' : 'flex-1'"
@@ -774,6 +785,12 @@
             <table class="rms-table select-text">
               <thead>
                 <tr>
+                  <th class="w-8 text-center">
+                    <input type="checkbox"
+                           :checked="items.length > 0 && bulkSelectedIds.length === items.length"
+                           @change="toggleBulkSelectAll($event)"
+                           title="Select / Deselect All Displayed Items" />
+                  </th>
                   <th class="w-8 text-center">St.</th>
                   <th class="w-28 cursor-pointer hover:bg-[#dce5ef]" @click="setSortColumn('item_no')">
                     <span>Item No.</span>
@@ -822,7 +839,7 @@
               <tbody>
                 <template x-if="items.length === 0">
                   <tr>
-                    <td colspan="13" class="py-8 text-center text-slate-500">
+                    <td colspan="14" class="py-8 text-center text-slate-500">
                       No items found matching selection criteria. Click <b>+ New</b> in the toolbar to create an item record.
                     </td>
                   </tr>
@@ -830,8 +847,13 @@
                 <template x-for="item in items" :key="item.id">
                   <tr @click="openItemDetail(item)"
                       @dblclick="openItemForm(item)"
-                      :class="detailItem && detailItem.id === item.id ? 'rms-row-selected' : ''"
+                      :class="(detailItem && detailItem.id === item.id) || bulkSelectedIds.includes(item.id) ? 'rms-row-selected' : ''"
                       class="cursor-pointer">
+                    <td class="text-center" @click.stop>
+                      <input type="checkbox"
+                             :checked="bulkSelectedIds.includes(item.id)"
+                             @change="toggleBulkSelectItem(item.id)" />
+                    </td>
                     <!-- Traffic Light Status Dot -->
                     <td class="text-center">
                       <span class="status-dot"
@@ -937,16 +959,16 @@
 
               <div class="flex items-center gap-1.5 pb-1">
                 <button @click="openItemForm(detailItem)" class="rms-btn py-0.5 px-2 text-[11px]">Edit Master</button>
+                <button @click="cloneItem(detailItem)" class="rms-btn py-0.5 px-2 text-[11px] font-semibold text-[#003e70]">Clone Item</button>
                 <button @click="openMovementModal(detailItem)" class="rms-btn py-0.5 px-2 text-[11px] font-semibold text-[#003e70]">Move Stock</button>
                 <button x-show="!detailItem?.is_checked_out" @click="openCheckoutModal(detailItem)"
                         class="rms-btn py-0.5 px-2 text-[11px] font-semibold text-indigo-800">Check Out / In Use</button>
                 <button x-show="detailItem?.is_checked_out" @click="checkinItem(detailItem)"
                         class="rms-btn py-0.5 px-2 text-[11px] font-semibold text-emerald-800">Check In</button>
-                <button @click="queueLabel('item', detailItem)" class="rms-btn py-0.5 px-2 text-[11px]">Queue QR</button>
                 <button @click="directBtPrintObject('item', detailItem)" :disabled="blePrinting"
                         class="rms-btn py-0.5 px-2 text-[11px] font-bold text-[#005a9e]"
-                        title="Print QR Sticker directly to Bluetooth Label Printer (Phomemo M110)">
-                  <span x-text="blePrinting ? 'BT Printing...' : 'BT Print QR'"></span>
+                        title="Print QR Sticker for this Item">
+                  <span x-text="blePrinting ? 'Printing...' : 'Print Label'"></span>
                 </button>
                 <button @click="detailMaximized = !detailMaximized"
                         class="rms-btn py-0.5 px-2 text-[11px]"
@@ -1412,8 +1434,7 @@
                     <td class="text-right font-mono font-semibold" x-text="loc.total_item_count"></td>
                     <td class="text-right space-x-1" @click.stop>
                       <button @click="openLocationForm(null, loc.id)" class="rms-btn py-0.5 px-2 text-[11px]">+ Child</button>
-                      <button @click="queueLabel('location', loc)" class="rms-btn py-0.5 px-2 text-[11px]">Queue QR</button>
-                      <button @click="directBtPrintObject('location', loc)" :disabled="blePrinting" class="rms-btn py-0.5 px-2 text-[11px] font-bold text-[#005a9e]" title="Directly Print QR Sticker via Bluetooth">BT Print</button>
+                      <button @click="directBtPrintObject('location', loc)" :disabled="blePrinting" class="rms-btn py-0.5 px-2 text-[11px] font-bold text-[#005a9e]" title="Print QR Sticker for this Location">Print Label</button>
                       <button @click="openLocationForm(loc)" class="rms-btn py-0.5 px-2 text-[11px]">Edit</button>
                       <button @click="deleteLocation(loc.id)" class="rms-btn py-0.5 px-2 text-[11px] text-red-700">Delete</button>
                     </td>
@@ -3345,6 +3366,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=17"></script>
+  <script src="/static/app.js?v=18"></script>
 </body>
 </html>
