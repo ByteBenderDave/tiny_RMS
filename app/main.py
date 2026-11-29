@@ -2392,20 +2392,20 @@ def render_thermal_label_png(
     qr.make(fit=True)
     qr_img = qr.make_image(fill_color="black", back_color="white").convert("L")
 
-    pad = 10 if height >= 200 else 6
+    pad = 8 if height >= 200 else 5
     if size_preset == "50x50":
         # Square layout: large QR centered on top, text block below
-        qr_target = min(width - 2 * pad, int(height * 0.54))
+        qr_target = min(width - 2 * pad, int(height * 0.46))
         qr_resized = qr_img.resize((qr_target, qr_target), resample=Image.Resampling.NEAREST)
         qr_x = (width - qr_target) // 2
         qr_y = pad
         canvas.paste(qr_resized, (qr_x, qr_y))
         text_x = pad + 4
-        text_y = qr_y + qr_target + 8
+        text_y = qr_y + qr_target + 6
         text_w = width - 2 * (pad + 4)
     else:
-        # Horizontal sticker layout: QR on the left, text on the right
-        max_qr_w = int(width * 0.44)
+        # Horizontal sticker layout: compact Version-1 QR on the left, wide bold text area on the right
+        max_qr_w = int(width * 0.36)
         qr_target = min(height - 2 * pad, max_qr_w)
         qr_resized = qr_img.resize((qr_target, qr_target), resample=Image.Resampling.NEAREST)
         qr_x = pad
@@ -2413,49 +2413,66 @@ def render_thermal_label_png(
         canvas.paste(qr_resized, (qr_x, qr_y))
         text_x = qr_x + qr_target + (10 if width >= 300 else 6)
         text_y = pad + 2
-        text_w = max(40, width - text_x - pad)
+        text_w = max(60, width - text_x - pad)
 
     compact = height <= 165 or width <= 250
-    f_badge = _load_thermal_font(12 if compact else 14, bold=True)
-    f_title = _load_thermal_font(15 if compact else 19, bold=True)
-    f_sub = _load_thermal_font(13 if compact else 15, bold=True)
-    f_path = _load_thermal_font(12 if compact else 14, bold=False)
 
-    # Inverted Black Badge Header: [STORAGE BIN] or [ITEM]
-    badge_text = "STORAGE BIN" if label_type == "location" else "ITEM"
-    bb = draw.textbbox((0, 0), badge_text, font=f_badge)
-    bw = (bb[2] - bb[0]) + 10
-    bh = (bb[3] - bb[1]) + 6
-    draw.rectangle([text_x, text_y, min(width - pad, text_x + bw), text_y + bh], fill=0)
-    draw.text((text_x + 5, text_y + 2), badge_text, fill=255, font=f_badge)
-    cur_y = text_y + bh + (5 if compact else 8)
+    if label_type == "location":
+        # STORAGE LOCATION STICKER: Make the storage path (e.g. S2 / C1 / Box 1) huge and bold
+        f_badge = _load_thermal_font(15 if compact else 18, bold=True)
+        f_main = _load_thermal_font(24 if compact else 32, bold=True)
+        f_sub = _load_thermal_font(17 if compact else 22, bold=True)
 
-    # Bold Title (up to 2 lines, or 3 on taller labels)
-    max_title_lines = 2 if compact else 3
-    title_lines = _wrap_text_lines(draw, title, f_title, text_w, max_lines=max_title_lines)
-    for ln in title_lines:
-        draw.text((text_x, cur_y), ln, fill=0, font=f_title)
-        lb = draw.textbbox((0, 0), ln, font=f_title)
-        cur_y += max(16 if compact else 21, (lb[3] - lb[1]) + 4)
+        badge_text = f"STORAGE  {subtitle}" if subtitle else "STORAGE BIN"
+        bb = draw.textbbox((0, 0), badge_text, font=f_badge)
+        bw = min(text_w, (bb[2] - bb[0]) + 12)
+        bh = (bb[3] - bb[1]) + 8
+        draw.rectangle([text_x, text_y, text_x + bw, text_y + bh], fill=0)
+        draw.text((text_x + 6, text_y + 3), badge_text, fill=255, font=f_badge)
+        cur_y = text_y + bh + (8 if compact else 14)
 
-    cur_y += 2
-    # Subtitle (SKU / MPN or LOC-0001)
-    if subtitle:
-        sub_lines = _wrap_text_lines(draw, subtitle, f_sub, text_w, max_lines=1)
-        if sub_lines:
-            draw.text((text_x, cur_y), sub_lines[0], fill=0, font=f_sub)
-            cur_y += 16 if compact else 20
+        display_loc = path_text or title
+        loc_lines = _wrap_text_lines(draw, display_loc, f_main, text_w, max_lines=3)
+        for ln in loc_lines:
+            draw.text((text_x, cur_y), ln, fill=0, font=f_main)
+            lb = draw.textbbox((0, 0), ln, font=f_main)
+            cur_y += max(26 if compact else 36, (lb[3] - lb[1]) + 6)
+    else:
+        # ITEM STICKER: Large bold Item No. badge, large bold Item Name, and large bold Storage Location
+        f_badge = _load_thermal_font(15 if compact else 19, bold=True)
+        f_title = _load_thermal_font(19 if compact else 24, bold=True)
+        f_path = _load_thermal_font(18 if compact else 24, bold=True)
 
-    # Divider line & Location Path
-    if path_text and cur_y < height - (18 if compact else 24):
-        draw.line([(text_x, cur_y), (width - pad, cur_y)], fill=0, width=1)
-        cur_y += 3
-        path_lines = _wrap_text_lines(draw, path_text, f_path, text_w, max_lines=1 if compact else 2)
-        for pl in path_lines:
-            if cur_y + 13 > height - 4:
-                break
-            draw.text((text_x, cur_y), pl, fill=0, font=f_path)
-            cur_y += 14 if compact else 17
+        # Top Badge combines "ITEM" and the numeric Item No. (e.g. "ITEM #0002") to save vertical space
+        clean_num = (subtitle or "").replace("ART-", "")
+        badge_text = f"ITEM #{clean_num}" if clean_num else "ITEM"
+        bb = draw.textbbox((0, 0), badge_text, font=f_badge)
+        bw = min(text_w, (bb[2] - bb[0]) + 12)
+        bh = (bb[3] - bb[1]) + 8
+        draw.rectangle([text_x, text_y, text_x + bw, text_y + bh], fill=0)
+        draw.text((text_x + 6, text_y + 3), badge_text, fill=255, font=f_badge)
+        cur_y = text_y + bh + (6 if compact else 10)
+
+        # Bold Item Name (2 lines max on compact, 3 lines on 40x30 / 50x30)
+        max_title_lines = 2 if compact else 3
+        title_lines = _wrap_text_lines(draw, title, f_title, text_w, max_lines=max_title_lines)
+        for ln in title_lines:
+            draw.text((text_x, cur_y), ln, fill=0, font=f_title)
+            lb = draw.textbbox((0, 0), ln, font=f_title)
+            cur_y += max(21 if compact else 27, (lb[3] - lb[1]) + 4)
+
+        # Prominent Bold Storage Location block at bottom
+        if path_text:
+            cur_y += 4
+            draw.line([(text_x, cur_y), (width - pad, cur_y)], fill=0, width=2)
+            cur_y += 5
+            path_lines = _wrap_text_lines(draw, path_text, f_path, text_w, max_lines=1 if compact else 2)
+            for pl in path_lines:
+                if cur_y + 18 > height - 3:
+                    break
+                draw.text((text_x, cur_y), pl, fill=0, font=f_path)
+                lb = draw.textbbox((0, 0), pl, font=f_path)
+                cur_y += max(20 if compact else 26, (lb[3] - lb[1]) + 3)
 
     # Threshold strictly to pure black/white (0 or 255) so thermal printhead produces razor-sharp edges
     bw_img = canvas.point(lambda p: 255 if p > 150 else 0, mode="1")
@@ -2477,7 +2494,7 @@ def resolve_location_full_path(db: Session, loc_id: Optional[int]) -> Optional[s
         seen.add(cur.id)
         parts.append(cur.name)
         cur = locs.get(cur.parent_id) if cur.parent_id else None
-    return " > ".join(reversed(parts)) if parts else None
+    return " / ".join(reversed(parts)) if parts else None
 
 
 @app.get("/api/qr/item/{item_id}/label.png")
@@ -2493,14 +2510,17 @@ def thermal_label_png_for_item(
     canonical_code = f"ART-{item.id:04d}"
     loc_path = resolve_location_full_path(db, item.location_id)
     if loc_path and item.bin_detail:
-        full_loc = f"{loc_path} [{item.bin_detail}]"
+        if loc_path.lower().endswith(item.bin_detail.strip().lower()):
+            full_loc = loc_path
+        else:
+            full_loc = f"{loc_path} / {item.bin_detail}"
     elif loc_path:
         full_loc = loc_path
     elif item.bin_detail:
         full_loc = item.bin_detail
     else:
         full_loc = "Unassigned"
-    subtitle = item.sku_mpn or canonical_code
+    subtitle = item.sku_mpn if (item.sku_mpn and item.sku_mpn.isdigit()) else f"{item.id:04d}"
     png_bytes = render_thermal_label_png(
         label_type="item",
         title=item.name,
