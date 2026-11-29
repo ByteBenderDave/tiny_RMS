@@ -129,6 +129,41 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
+def require_write_user(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role == "GUEST":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Guest account has view and check-out permissions only",
+        )
+    return current_user
+
+
+def ensure_guest_user(db: Session, is_active: bool = False) -> User:
+    guest = db.query(User).filter(User.username == "guest").first()
+    if not guest:
+        guest = User(
+            username="guest",
+            password_hash=hash_password(secrets.token_urlsafe(32)),
+            role="GUEST",
+            is_active=is_active,
+        )
+        db.add(guest)
+        db.commit()
+        db.refresh(guest)
+    else:
+        changed = False
+        if guest.role != "GUEST":
+            guest.role = "GUEST"
+            changed = True
+        if guest.is_active != is_active:
+            guest.is_active = is_active
+            changed = True
+        if changed:
+            db.commit()
+            db.refresh(guest)
+    return guest
+
+
 def ensure_default_admin(db: Session) -> None:
     count = db.query(User).count()
     if count == 0:

@@ -271,13 +271,24 @@
       </div>
 
       <div class="flex items-center gap-1.5">
-        <button @click="openItemForm()"
+        <span x-show="user?.role === 'GUEST'"
+              class="px-2 py-0.5 bg-amber-400/25 border border-amber-300 text-amber-100 rounded text-[10px] font-extrabold uppercase">
+          Guest Mode
+        </span>
+        <button x-show="user?.role !== 'GUEST'"
+                @click="openItemForm()"
                 class="px-2 py-1 bg-white/15 active:bg-white/25 border border-white/25 rounded text-xs font-bold">
           + Item
         </button>
-        <button @click="openAiModal()"
+        <button x-show="user?.role !== 'GUEST'"
+                @click="openAiModal()"
                 class="px-2 py-1 bg-white/15 active:bg-white/25 border border-white/25 rounded text-xs font-bold">
           AI Import
+        </button>
+        <button x-show="user?.role === 'ADMIN'"
+                @click="openMobileGuestPassModal()"
+                class="px-2 py-1 bg-white/15 active:bg-white/25 border border-white/25 rounded text-[11px] font-bold">
+          Guest QR
         </button>
         <button x-show="user?.role === 'ADMIN'"
                 @click="showMobileThemeModal = true"
@@ -554,10 +565,12 @@
                 <span class="font-medium" x-text="item.location_path || 'Unassigned'"></span>
                 <span x-show="item.bin_detail" class="text-[#005a9e] font-semibold" x-text="` [${item.bin_detail}]`"></span>
               </div>
+              <div x-show="item.is_checked_out" class="text-[11px] font-bold text-indigo-800 truncate"
+                   x-text="`In Use: ${item.checked_out_by}${item.checked_out_note ? ' (' + item.checked_out_note + ')' : ''}`"></div>
             </div>
 
-            <!-- Right-Side Stock Display -->
-            <div class="flex flex-col items-end flex-shrink-0">
+            <!-- Right-Side Stock Display & Quick Check-Out Button -->
+            <div class="flex flex-col items-end gap-1.5 flex-shrink-0">
               <template x-if="item.track_stock !== false">
                 <div class="text-right leading-tight">
                   <span class="text-base font-extrabold"
@@ -571,6 +584,11 @@
                   Loc. Only
                 </span>
               </template>
+              <button type="button"
+                      @click.stop="item.is_checked_out ? checkinMobileItem(item) : checkoutMobileItem(item)"
+                      :class="item.is_checked_out ? 'bg-emerald-50 border-emerald-400 text-emerald-800' : 'bg-indigo-50 border-indigo-300 text-indigo-800'"
+                      class="px-2 py-0.5 border rounded text-[10.5px] font-bold"
+                      x-text="item.is_checked_out ? 'Check In' : 'Check Out'"></button>
             </div>
           </div>
         </template>
@@ -685,23 +703,25 @@
                     <span class="text-xs font-normal text-slate-500" x-text="`/ ${scanResult.item.quantity_total} ${scanResult.item.unit}`"></span>
                   </div>
                 </div>
-                <button @click="openMovementModal(scanResult.item)"
+                <button x-show="user?.role !== 'GUEST'"
+                        @click="openMovementModal(scanResult.item)"
                         class="rms-btn py-2 px-3 text-xs font-bold text-[#003e70]">
                   Move Stock
                 </button>
               </div>
             </template>
 
-            <div class="grid grid-cols-3 gap-2">
-              <button @click="openItemDetail(scanResult.item)" class="rms-btn-primary py-2.5 text-xs">
+            <div class="flex flex-wrap gap-2">
+              <button @click="openItemDetail(scanResult.item)" class="flex-1 rms-btn-primary py-2.5 text-xs">
                 Details
               </button>
-              <button @click="openItemForm(scanResult.item)" class="rms-btn py-2.5 text-xs">
+              <button @click="scanResult.item.is_checked_out ? checkinMobileItem(scanResult.item) : checkoutMobileItem(scanResult.item)"
+                      :class="scanResult.item.is_checked_out ? 'text-emerald-800 border-emerald-400 bg-emerald-50' : 'text-indigo-800 border-indigo-300 bg-indigo-50'"
+                      class="flex-1 rms-btn py-2.5 text-xs font-bold"
+                      x-text="scanResult.item.is_checked_out ? 'Check In (Return)' : 'Check Out'"></button>
+              <button x-show="user?.role !== 'GUEST'"
+                      @click="openItemForm(scanResult.item)" class="rms-btn py-2.5 px-3 text-xs">
                 Edit
-              </button>
-              <button @click="openMovementModal(scanResult.item)"
-                      class="rms-btn py-2.5 text-xs font-bold text-[#003e70]">
-                Move Stock
               </button>
             </div>
           </div>
@@ -765,7 +785,7 @@
           <h2 class="font-bold text-sm text-[#003e70]">Storage Structure</h2>
           <p class="text-[11px] text-slate-500">Tap any location to list its stored items</p>
         </div>
-        <button @click="openLocationModal()" class="rms-btn-primary py-2 px-3 text-xs">
+        <button x-show="user?.role !== 'GUEST'" @click="openLocationModal()" class="rms-btn-primary py-2 px-3 text-xs">
           + Location
         </button>
       </div>
@@ -787,13 +807,13 @@
             <div class="flex items-center gap-1.5 flex-shrink-0" @click.stop>
               <span class="px-2 py-0.5 bg-[#f0f5fa] border border-[#c5d7eb] rounded text-[11px] font-mono font-bold text-[#003e70]"
                     x-text="loc.total_item_count"></span>
-              <button @click="openMobileLabelModal('location', loc)" class="rms-btn py-1.5 px-2 text-[11px] font-bold text-[#003e70]" title="Print or Share Phomemo QR Sticker">QR</button>
-              <button @click="openLocationModal(loc.id)" class="rms-btn py-1.5 px-2 text-[11px]">+ Sub</button>
+              <button x-show="user?.role !== 'GUEST'" @click="openMobileLabelModal('location', loc)" class="rms-btn py-1.5 px-2 text-[11px] font-bold text-[#003e70]" title="Print or Share Phomemo QR Sticker">QR</button>
+              <button x-show="user?.role !== 'GUEST'" @click="openLocationModal(loc.id)" class="rms-btn py-1.5 px-2 text-[11px]">+ Sub</button>
             </div>
           </div>
         </template>
       </div>
-      <div class="pt-3 border-t border-[#c2c9d1]">
+      <div x-show="user?.role !== 'GUEST'" class="pt-3 border-t border-[#c2c9d1]">
         <button @click="openPurgeMenu()"
                 class="w-full rms-btn py-2.5 text-xs font-bold text-red-800 border-red-300 bg-red-50">
           System Admin: Delete / Purge Items Menu
@@ -956,7 +976,8 @@
     <!-- =================================================================== -->
     <!-- BOTTOM THUMB NAVIGATION DOCK (MONOCHROME VECTOR ICONS)              -->
     <!-- =================================================================== -->
-    <nav class="mobile-bottom-nav fixed bottom-0 left-0 right-0 bg-[#f8f9fa] border-t border-[#b8c2cc] h-16 grid grid-cols-5 items-center z-30 shadow-lg"
+    <nav :class="user?.role === 'GUEST' ? 'grid-cols-3' : 'grid-cols-5'"
+         class="mobile-bottom-nav fixed bottom-0 left-0 right-0 bg-[#f8f9fa] border-t border-[#b8c2cc] h-16 grid items-center z-30 shadow-lg"
          style="padding-bottom: env(safe-area-inset-bottom);">
       <button @click="switchTab('inventory')"
               :class="activeTab === 'inventory' ? 'text-[#005a9e] font-bold' : 'text-slate-500'"
@@ -965,7 +986,8 @@
         <span class="mt-1">Items</span>
       </button>
 
-      <button @click="switchTab('locations')"
+      <button x-show="user?.role !== 'GUEST'"
+              @click="switchTab('locations')"
               :class="activeTab === 'locations' ? 'text-[#005a9e] font-bold' : 'text-slate-500'"
               class="flex flex-col items-center justify-center py-1 text-[11px]">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
@@ -982,14 +1004,24 @@
         </button>
       </div>
 
-      <button @click="switchTab('projects'); loadProjects()"
+      <button x-show="user?.role === 'GUEST'"
+              @click="switchTab('locations')"
+              :class="activeTab === 'locations' ? 'text-[#005a9e] font-bold' : 'text-slate-500'"
+              class="flex flex-col items-center justify-center py-1 text-[11px]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
+        <span class="mt-1">Storage</span>
+      </button>
+
+      <button x-show="user?.role !== 'GUEST'"
+              @click="switchTab('projects'); loadProjects()"
               :class="activeTab === 'projects' ? 'text-[#005a9e] font-bold' : 'text-slate-500'"
               class="flex flex-col items-center justify-center py-1 text-[11px]">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
         <span class="mt-1">Orders</span>
       </button>
 
-      <button @click="switchTab('restock'); loadRestock()"
+      <button x-show="user?.role !== 'GUEST'"
+              @click="switchTab('restock'); loadRestock()"
               :class="activeTab === 'restock' ? 'text-[#005a9e] font-bold' : 'text-slate-500'"
               class="flex flex-col items-center justify-center py-1 text-[11px] relative">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -1008,7 +1040,7 @@
     <div class="rms-header-grad text-white px-3.5 h-12 flex items-center justify-between flex-shrink-0">
       <button @click="detailItem = null" class="px-2.5 py-1 bg-white/15 rounded text-xs font-bold">Back</button>
       <span class="font-bold text-sm truncate px-2" x-text="detailItem?.name"></span>
-      <div class="flex items-center gap-1.5">
+      <div class="flex items-center gap-1.5" x-show="user?.role !== 'GUEST'">
         <button @click="cloneMobileItem(detailItem)" class="px-2 py-1 bg-white/15 rounded text-xs font-bold">Clone</button>
         <button @click="openItemForm(detailItem)" class="px-2.5 py-1 bg-white/15 rounded text-xs font-bold">Edit</button>
       </div>
@@ -1030,7 +1062,7 @@
           </button>
         </div>
 
-        <button type="button" @click="openMobileLabelModal('item', detailItem)"
+        <button x-show="user?.role !== 'GUEST'" type="button" @click="openMobileLabelModal('item', detailItem)"
                 class="w-full py-2 rounded rms-btn text-xs font-bold text-[#003e70]">
           Print / Share QR Label (Phomemo M110)
         </button>
@@ -1060,13 +1092,14 @@
                 <span class="text-xs font-normal text-slate-500" x-text="`/ ${detailItem?.quantity_total} ${detailItem?.unit}`"></span>
               </div>
             </div>
-            <button @click="openMovementModal(detailItem)"
+            <button x-show="user?.role !== 'GUEST'"
+                    @click="openMovementModal(detailItem)"
                     class="py-2.5 px-4 rounded rms-btn-primary text-xs font-bold">
               Move Stock
             </button>
           </div>
         </template>
-        <template x-if="detailItem?.track_stock === false">
+        <template x-if="detailItem?.track_stock === false && user?.role !== 'GUEST'">
           <button @click="openMovementModal(detailItem, 'TRANSFER')"
                   class="w-full py-2.5 rounded rms-btn text-xs font-bold text-[#003e70]">
             Move Stock
@@ -1725,6 +1758,61 @@
     </div>
   </div>
 
-  <script src="/static/mobile.js?v=17"></script>
+  <!-- Admin-Only Mobile Guest Account & Passwordless Phone QR Pass Sheet -->
+  <div x-show="showMobileGuestModal && user?.role === 'ADMIN'" x-cloak class="fixed inset-0 z-50 bg-black/60 flex items-end justify-center">
+    <div class="bg-[#f5f7f9] w-full max-w-md rounded-t-xl overflow-hidden shadow-2xl border-t border-[#003e70] max-h-[88vh] flex flex-col">
+      <div class="rms-header-grad text-white px-4 py-3 flex items-center justify-between flex-shrink-0">
+        <div>
+          <div class="font-bold text-sm">Guest Account &amp; Phone QR Pass</div>
+          <div class="text-[10px] opacity-80">Admin Control — View Items, Location &amp; Check Out</div>
+        </div>
+        <button @click="showMobileGuestModal = false" class="text-xs bg-white/15 px-2.5 py-1 rounded">Close</button>
+      </div>
+      <div class="p-3.5 space-y-3 overflow-y-auto text-xs">
+        <div class="bg-white border border-[#c2c9d1] rounded p-3 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-[#003e70]">Guest Account Access</div>
+            <div class="text-[11px] text-slate-600">Scan QR with any phone — no login required</div>
+          </div>
+          <button type="button"
+                  @click="toggleMobileGuestAccess(!guestAccess.enabled)"
+                  :class="guestAccess.enabled ? 'bg-emerald-700 text-white border-emerald-900' : 'bg-slate-200 text-slate-800 border-slate-400'"
+                  class="px-3 py-2 rounded border font-extrabold text-xs flex-shrink-0"
+                  x-text="guestAccess.enabled ? 'ACTIVE' : 'DISABLED'"></button>
+        </div>
+
+        <div class="bg-white border border-[#c2c9d1] rounded p-3 flex flex-col items-center space-y-2">
+          <img x-show="guestAccess.guest_token"
+               :src="mobileGuestPassThermalPngUrl()"
+               alt="203-DPI Guest Pass Thermal Sticker"
+               class="max-h-40 w-auto border border-slate-400 bg-white"
+               style="image-rendering: pixelated;" />
+          <div class="text-[10px] font-mono text-slate-500">203-DPI Thermal Sticker (40 x 30 mm)</div>
+        </div>
+
+        <button type="button"
+                @click="printMobileGuestPassViaBle()"
+                :disabled="blePrinting"
+                class="w-full rms-btn-primary py-3 rounded text-xs font-bold">
+          <span x-text="blePrinting ? 'Streaming to Printer via Bluetooth...' : 'Print Guest QR Sticker via Bluetooth'"></span>
+        </button>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button"
+                  @click="downloadMobileGuestPassPng()"
+                  class="rms-btn py-2 rounded text-[11px] font-bold text-[#003e70]">
+            Download Sticker PNG
+          </button>
+          <button type="button"
+                  @click="regenerateMobileGuestPassToken()"
+                  class="rms-btn py-2 rounded text-[11px] font-bold text-red-700">
+            Regenerate QR Token
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/mobile.js?v=18"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import secrets
 import sqlite3
 import tempfile
 import uuid
@@ -78,7 +79,9 @@ from app.auth import (
     create_access_token,
     get_current_user,
     require_admin,
+    require_write_user,
     ensure_default_admin,
+    ensure_guest_user,
     generate_api_key,
 )
 from app.search_engine import (
@@ -646,7 +649,7 @@ def get_me(current_user: User = Depends(get_current_user)):
 @app.put("/api/auth/password")
 def change_password(
     req: PasswordChangeRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     if not verify_password(req.current_password, current_user.password_hash):
@@ -666,7 +669,7 @@ def create_user(req: UserCreate, admin: User = Depends(require_admin), db: Sessi
     existing = db.query(User).filter(User.username == req.username).first()
     if existing:
         raise HTTPException(status_code=400, detail="Username already exists")
-    role = req.role.upper() if req.role.upper() in ("ADMIN", "USER") else "USER"
+    role = req.role.upper() if req.role.upper() in ("ADMIN", "USER", "GUEST") else "USER"
     user = User(
         username=req.username.strip(),
         password_hash=hash_password(req.password),
@@ -689,6 +692,173 @@ def delete_user(user_id: int, admin: User = Depends(require_admin), db: Session 
     db.delete(user)
     db.commit()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Guest Account & Passwordless QR Pass (Admin-Activated, View + Check-Out)
+# ---------------------------------------------------------------------------
+def get_guest_access_config(db: Session) -> Tuple[bool, str, User]:
+    enabled_row = db.query(SystemSetting).filter(SystemSetting.key == "guest_access_enabled").first()
+    token_row = db.query(SystemSetting).filter(SystemSetting.key == "guest_qr_token").first()
+
+    if not token_row or not (token_row.value or "").strip():
+        new_tok = secrets.token_urlsafe(12)
+        if not token_row:
+            token_row = SystemSetting(key="guest_qr_token", value=new_tok)
+            db.add(token_row)
+        else:
+            token_row.value = new_tok
+        db.commit()
+        db.refresh(token_row)
+
+    enabled = bool(enabled_row and (enabled_row.value or "").strip().lower() == "true")
+    guest_user = ensure_guest_user(db, is_active=enabled)
+    return enabled, token_row.value.strip(), guest_user
+
+
+@app.get("/api/admin/guest-access")
+def get_guest_access_admin(
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    enabled, guest_token, guest_user = get_guest_access_config(db)
+    base_url = str(request.base_url).rstrip("/")
+    return {
+        "enabled": enabled,
+        "guest_token": guest_token,
+        "guest_username": guest_user.username,
+        "guest_user_id": guest_user.id,
+        "qr_url": f"{base_url}/g/{guest_token}",
+        "mobile_path": f"/mobile?guest_token={guest_token}",
+        "desktop_path": f"/?guest_token={guest_token}",
+    }
+
+
+@app.put("/api/admin/guest-access")
+def update_guest_access_admin(
+    request: Request,
+    payload: Dict[str, Any] = Body(...),
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    enabled, guest_token, _ = get_guest_access_config(db)
+
+    if "enabled" in payload:
+        enabled = bool(payload.get("enabled"))
+        enabled_row = db.query(SystemSetting).filter(SystemSetting.key == "guest_access_enabled").first()
+        val_str = "true" if enabled else "false"
+        if not enabled_row:
+            enabled_row = SystemSetting(key="guest_access_enabled", value=val_str)
+            db.add(enabled_row)
+        else:
+            enabled_row.value = val_str
+
+    if payload.get("regenerate_token"):
+        guest_token = secrets.token_urlsafe(12)
+        token_row = db.query(SystemSetting).filter(SystemSetting.key == "guest_qr_token").first()
+        if not token_row:
+            token_row = SystemSetting(key="guest_qr_token", value=guest_token)
+            db.add(token_row)
+        else:
+            token_row.value = guest_token
+
+    db.commit()
+    guest_user = ensure_guest_user(db, is_active=enabled)
+    base_url = str(request.base_url).rstrip("/")
+    return {
+        "ok": True,
+        "enabled": enabled,
+        "guest_token": guest_token,
+        "guest_username": guest_user.username,
+        "guest_user_id": guest_user.id,
+        "qr_url": f"{base_url}/g/{guest_token}",
+        "mobile_path": f"/mobile?guest_token={guest_token}",
+        "desktop_path": f"/?guest_token={guest_token}",
+    }
+
+
+@app.post("/api/auth/guest-qr")
+def login_via_guest_qr_token(
+    response: Response,
+    payload: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+):
+    provided = str(payload.get("guest_token") or "").strip()
+    if not provided:
+        raise HTTPException(status_code=400, detail="Missing guest QR token")
+
+    enabled, stored_token, guest_user = get_guest_access_config(db)
+    if not enabled or not guest_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Guest access is currently disabled by the Administrator",
+        )
+    if not secrets.compare_digest(provided, stored_token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired Guest QR Pass",
+        )
+
+    token = create_access_token(guest_user)
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=7 * 24 * 3600,
+    )
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {
+            "id": guest_user.id,
+            "username": guest_user.username,
+            "role": guest_user.role,
+        },
+    }
+
+
+@app.get("/g/{guest_token}")
+@app.get("/guest/{guest_token}")
+def guest_qr_entry_redirect(
+    guest_token: str,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Direct passwordless phone QR scan entry point: sets Guest JWT cookie and opens mobile/desktop UI."""
+    clean_tok = (guest_token or "").strip()
+    enabled, stored_token, guest_user = get_guest_access_config(db)
+    if not enabled or not guest_user.is_active or not secrets.compare_digest(clean_tok, stored_token):
+        return HTMLResponse(
+            """<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guest Pass Inactive — tiny_RMS</title></head>
+<body style="font-family:sans-serif;background:#ebedf0;color:#1e293b;display:flex;align-items:center;justify-content:center;min-height:95vh;margin:0;padding:16px;">
+  <div style="background:#fff;border:1px solid #9aa5b1;border-top:4px solid #dc2626;border-radius:4px;max-width:380px;padding:20px;box-shadow:0 8px 20px rgba(0,0,0,0.08);">
+    <h2 style="margin:0 0 8px 0;font-size:16px;color:#991b1b;">Guest QR Pass Inactive</h2>
+    <p style="margin:0 0 14px 0;font-size:13px;line-height:1.45;color:#475569;">
+      Guest access is currently disabled or this QR code pass has been rotated by the system administrator.
+    </p>
+    <a href="/mobile" style="display:inline-block;padding:8px 14px;background:#005a9e;color:#fff;text-decoration:none;border-radius:3px;font-size:12px;font-weight:bold;">Go to Sign-On</a>
+  </div>
+</body></html>""",
+            status_code=403,
+        )
+
+    jwt_token = create_access_token(guest_user)
+    ua = request.headers.get("user-agent", "")
+    is_mobile = bool(MOBILE_UA_REGEX.search(ua)) and request.query_params.get("desktop") != "1"
+    target_url = f"/mobile?guest_token={clean_tok}" if is_mobile else f"/?guest_token={clean_tok}"
+    redirect = RedirectResponse(url=target_url, status_code=302)
+    redirect.set_cookie(
+        key=COOKIE_NAME,
+        value=jwt_token,
+        httponly=True,
+        samesite="lax",
+        max_age=7 * 24 * 3600,
+    )
+    return redirect
 
 
 # ---------------------------------------------------------------------------
@@ -828,7 +998,7 @@ def list_categories(current_user: User = Depends(get_current_user), db: Session 
 @app.post("/api/categories", status_code=201)
 def create_category(
     req: CategoryCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     existing = db.query(Category).filter(Category.name == req.name.strip()).first()
@@ -845,7 +1015,7 @@ def create_category(
 def update_category(
     cat_id: int,
     req: CategoryUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     cat = db.query(Category).filter(Category.id == cat_id).first()
@@ -872,7 +1042,7 @@ def update_category(
 @app.delete("/api/categories/{cat_id}")
 def delete_category(
     cat_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     cat = db.query(Category).filter(Category.id == cat_id).first()
@@ -1014,7 +1184,7 @@ def list_locations(current_user: User = Depends(get_current_user), db: Session =
 @app.post("/api/locations", status_code=201)
 def create_location(
     req: LocationCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     if req.parent_id is not None:
@@ -1047,7 +1217,7 @@ def create_location(
 def update_location(
     loc_id: int,
     req: LocationUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     loc = db.query(Location).filter(Location.id == loc_id).first()
@@ -1083,7 +1253,7 @@ def update_location(
 @app.delete("/api/locations/{loc_id}")
 def delete_location(
     loc_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     loc = db.query(Location).filter(Location.id == loc_id).first()
@@ -1110,7 +1280,7 @@ def refresh_item_search_index(item: Item, db: Session):
 
 @app.post("/api/search/reindex")
 def reindex_all_items(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     _, _, _, get_full_path, _ = build_location_maps(db)
@@ -1260,7 +1430,7 @@ def get_item(
 @app.post("/api/items", status_code=201)
 def create_item(
     req: ItemCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     synced_bin = validate_and_sync_bin_child(db, req.location_id, req.bin_detail)
@@ -1307,7 +1477,7 @@ def create_item(
 def update_item(
     item_id: int,
     req: ItemUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     item = db.query(Item).filter(Item.id == item_id).first()
@@ -1356,7 +1526,7 @@ def _purge_single_item(item: Item, db: Session) -> None:
 @app.post("/api/items/purge")
 def purge_items_batch(
     req: ItemPurgeRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     unique_ids = list({int(i) for i in req.item_ids if i})
@@ -1375,7 +1545,7 @@ def purge_items_batch(
 @app.post("/api/items/bulk-assign")
 def bulk_assign_items(
     payload: Dict[str, Any] = Body(...),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     """Batch-assigns Storage Location (+ Child Bin) and/or Category to multiple items at once."""
@@ -1446,7 +1616,7 @@ def bulk_assign_items(
 @app.delete("/api/items/{item_id}")
 def delete_item(
     item_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     item = db.query(Item).filter(Item.id == item_id).first()
@@ -1467,7 +1637,9 @@ def checkout_item(
     item = db.query(Item).filter(Item.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
-    who = req.checked_out_by.strip()
+    who = (req.checked_out_by or "").strip() or (
+        "Guest" if current_user.role == "GUEST" else current_user.username
+    )
     note = (req.note or "").strip()
     item.checked_out_by = who
     item.checked_out_note = note
@@ -1520,7 +1692,7 @@ def checkin_item(
 def adjust_item_stock(
     item_id: int,
     req: StockAdjustRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     item = db.query(Item).filter(Item.id == item_id).first()
@@ -1570,7 +1742,7 @@ MOVEMENT_TYPES: Dict[str, Tuple[int, str]] = {
 def book_stock_movement(
     item_id: int,
     req: StockMovementRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     item = db.query(Item).filter(Item.id == item_id).first()
@@ -1739,7 +1911,7 @@ def get_global_stock_ledger(
 async def upload_item_image(
     item_id: int,
     file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     item = db.query(Item).filter(Item.id == item_id).first()
@@ -1779,7 +1951,7 @@ def serve_item_image(
 @app.delete("/api/items/{item_id}/image")
 def delete_item_image(
     item_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     item = db.query(Item).filter(Item.id == item_id).first()
@@ -1801,7 +1973,7 @@ def delete_item_image(
 async def upload_attachment(
     item_id: int,
     file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     item = db.query(Item).filter(Item.id == item_id).first()
@@ -1873,7 +2045,7 @@ def serve_attachment(
 @app.delete("/api/attachments/{att_id}")
 def delete_attachment(
     att_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     att = db.query(Attachment).filter(Attachment.id == att_id).first()
@@ -2032,7 +2204,7 @@ def _create_finished_item_for_project(
 @app.post("/api/projects", status_code=201)
 def create_project(
     req: ProjectCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     project = Project(
@@ -2073,7 +2245,7 @@ def create_project(
 def update_project(
     project_id: int,
     req: ProjectUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -2096,7 +2268,7 @@ def update_project(
 @app.post("/api/projects/{project_id}/deduct")
 def deduct_project_stock_now(
     project_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -2116,7 +2288,7 @@ def deduct_project_stock_now(
 def create_finished_item_from_project(
     project_id: int,
     spec: FinishedItemSpec,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -2133,7 +2305,7 @@ def create_finished_item_from_project(
 def clone_project(
     project_id: int,
     req: Optional[ProjectCloneRequest] = Body(default=None),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     """Duplicates a project and all its BOM items into a fresh DRAFT project ('Build Another One')."""
@@ -2177,7 +2349,7 @@ def clone_project(
 def add_or_update_project_item(
     project_id: int,
     req: ProjectItemInput,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -2279,7 +2451,7 @@ def add_or_update_project_item(
 def remove_project_item(
     project_id: int,
     project_item_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -2320,7 +2492,7 @@ def remove_project_item(
 def transition_project_status(
     project_id: int,
     req: ProjectStatusTransition,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -2400,7 +2572,7 @@ def transition_project_status(
 @app.delete("/api/projects/{project_id}")
 def delete_project(
     project_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -2630,7 +2802,7 @@ def render_thermal_label_png(
         text_w = width - 2 * (pad + 4)
     else:
         # Horizontal sticker layout: compact Version-1 QR on the left, wide bold text area on the right
-        max_qr_w = int(width * 0.36)
+        max_qr_w = int(width * 0.45) if label_type == "guest" else int(width * 0.36)
         qr_target = min(height - 2 * pad, max_qr_w)
         qr_resized = qr_img.resize((qr_target, qr_target), resample=Image.Resampling.NEAREST)
         qr_x = pad
@@ -2642,7 +2814,38 @@ def render_thermal_label_png(
 
     compact = height <= 165 or width <= 250
 
-    if label_type == "location":
+    if label_type == "guest":
+        # GUEST PASS QR STICKER: Large bold GUEST PASS header, SCAN WITH PHONE, View & Check Out
+        f_badge = _load_thermal_font(15 if compact else 18, bold=True)
+        f_main = _load_thermal_font(20 if compact else 25, bold=True)
+        f_sub = _load_thermal_font(15 if compact else 18, bold=True)
+
+        badge_text = "GUEST PASS"
+        bb = draw.textbbox((0, 0), badge_text, font=f_badge)
+        bw = min(text_w, (bb[2] - bb[0]) + 14)
+        bh = (bb[3] - bb[1]) + 8
+        draw.rectangle([text_x, text_y, text_x + bw, text_y + bh], fill=0)
+        draw.text((text_x + 7, text_y + 3), badge_text, fill=255, font=f_badge)
+        cur_y = text_y + bh + (6 if compact else 12)
+
+        main_lines = _wrap_text_lines(draw, title or "SCAN WITH PHONE", f_main, text_w, max_lines=2)
+        for ln in main_lines:
+            draw.text((text_x, cur_y), ln, fill=0, font=f_main)
+            lb = draw.textbbox((0, 0), ln, font=f_main)
+            cur_y += max(22 if compact else 28, (lb[3] - lb[1]) + 4)
+
+        if path_text:
+            cur_y += 4
+            draw.line([(text_x, cur_y), (width - pad, cur_y)], fill=0, width=2)
+            cur_y += 5
+            sub_lines = _wrap_text_lines(draw, path_text, f_sub, text_w, max_lines=2)
+            for sl in sub_lines:
+                if cur_y + 16 > height - 3:
+                    break
+                draw.text((text_x, cur_y), sl, fill=0, font=f_sub)
+                lb = draw.textbbox((0, 0), sl, font=f_sub)
+                cur_y += max(18 if compact else 22, (lb[3] - lb[1]) + 3)
+    elif label_type == "location":
         # STORAGE LOCATION STICKER: Make the storage path (e.g. S2 / C1 / Box 1) huge and bold
         f_badge = _load_thermal_font(15 if compact else 18, bold=True)
         f_main = _load_thermal_font(24 if compact else 32, bold=True)
@@ -2786,6 +2989,46 @@ def thermal_label_png_for_location(
         content=png_bytes,
         media_type="image/png",
         headers={"Content-Disposition": f'inline; filename="label_loc_{loc.id}_{size}.png"'},
+    )
+
+
+@app.get("/api/qr/guest-pass.svg")
+def qr_for_guest_pass(
+    request: Request,
+    base_url: Optional[str] = None,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    _, guest_token, _ = get_guest_access_config(db)
+    eff_base = (base_url or str(request.base_url)).strip().rstrip("/")
+    qr_url = f"{eff_base}/g/{guest_token}"
+    svg_data = generate_svg_qr(qr_url)
+    return Response(content=svg_data, media_type="image/svg+xml")
+
+
+@app.get("/api/qr/guest-pass/label.png")
+def thermal_label_png_for_guest_pass(
+    request: Request,
+    size: str = "40x30",
+    base_url: Optional[str] = None,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    _, guest_token, _ = get_guest_access_config(db)
+    eff_base = (base_url or str(request.base_url)).strip().rstrip("/")
+    qr_url = f"{eff_base}/g/{guest_token}"
+    png_bytes = render_thermal_label_png(
+        label_type="guest",
+        title="SCAN WITH PHONE",
+        subtitle="GUEST PASS",
+        path_text="View & Check Out",
+        qr_payload=qr_url,
+        size_preset=size,
+    )
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Content-Disposition": f'inline; filename="label_guest_pass_{size}.png"'},
     )
 
 
@@ -3053,7 +3296,7 @@ async def discover_server_bluetooth_printers(
 async def server_direct_bluetooth_print(
     request: Request,
     payload: Dict[str, Any] = Body(...),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     """Renders a 203-DPI 1-bit sticker and transmits it directly from the server over BLE, RFCOMM, or Serial COM."""
@@ -3750,7 +3993,7 @@ def ensure_tls_certificate() -> Tuple[Path, Path]:
 # ---------------------------------------------------------------------------
 @app.get("/api/admin/backup")
 def download_sqlite_backup(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
 ):
     """Creates a consistent online backup of the SQLite database (including all photos and PDFs) and downloads it."""
     tmp_fd, tmp_name = tempfile.mkstemp(suffix=".db", prefix="tiny_rms_backup_")
@@ -3777,7 +4020,7 @@ def download_sqlite_backup(
 @app.post("/api/admin/restore")
 async def restore_sqlite_backup(
     file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
 ):
     """Restores the SQLite database from an uploaded .db backup file."""
     raw = await file.read()
@@ -3985,7 +4228,7 @@ def export_project_bom_csv(
 @app.post("/api/import/items.csv", status_code=201)
 async def import_items_csv(
     file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     """Bulk-imports items from a CSV file (matching/auto-creating Categories and Storage Locations/Bins)."""
@@ -4157,7 +4400,7 @@ def _decode_and_attach_base64_image(item: Item, b64_str: Optional[str]) -> None:
 
 @app.get("/api/ai/keys")
 def list_api_keys(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     keys = (
@@ -4181,7 +4424,7 @@ def list_api_keys(
 @app.post("/api/ai/keys", status_code=201)
 def create_api_key(
     req: ApiKeyCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     raw_key, prefix, key_hash = generate_api_key()
@@ -4207,7 +4450,7 @@ def create_api_key(
 @app.delete("/api/ai/keys/{key_id}")
 def revoke_api_key(
     key_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     rec = (
@@ -4393,7 +4636,7 @@ def _ingest_single_ai_item(
 @app.post("/api/ai/ingest", status_code=201)
 def ai_ingest_items(
     payload: Any = Body(...),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     """
@@ -4489,7 +4732,7 @@ async def ai_ingest_multipart(
     attributes_json: str = Form("{}"),
     if_exists: str = Form("create"),
     file: Optional[UploadFile] = File(None),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     """Single-request multipart upload for Cloud AI agents / scripts sending a photo file + detected item fields."""
@@ -4535,7 +4778,7 @@ async def ai_ingest_multipart(
 def ai_manage_existing_item(
     item_id: int,
     req: AIItemManageRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_write_user),
     db: Session = Depends(get_db),
 ):
     """Allows a Cloud AI to update metadata, replace photo, or adjust/move stock of an existing item in one call."""

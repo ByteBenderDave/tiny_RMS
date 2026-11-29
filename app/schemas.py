@@ -108,7 +108,7 @@ class ItemPurgeRequest(BaseModel):
 
 
 class ItemCheckoutRequest(BaseModel):
-    checked_out_by: str = Field(..., min_length=1, max_length=120)
+    checked_out_by: str = Field("Guest", max_length=120)
     note: str = Field("", max_length=300)
 
 

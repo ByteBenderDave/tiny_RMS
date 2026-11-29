@@ -5,6 +5,12 @@ function tinyRMSMobile() {
     activeTab: "inventory",
     siteTheme: "classic_workbench",
     showMobileThemeModal: false,
+    showMobileGuestModal: false,
+    guestAccess: {
+      enabled: false,
+      guest_token: "",
+      qr_url: "",
+    },
     availableThemes: [
       {
         id: "classic_workbench",
@@ -216,6 +222,33 @@ function tinyRMSMobile() {
 
     async init() {
       await this.loadSiteTheme();
+
+      // Check for passwordless Guest QR Pass token in URL (?guest_token=...)
+      const params = new URLSearchParams(window.location.search);
+      const guestTok = params.get("guest_token");
+      if (guestTok) {
+        try {
+          const res = await fetch("/api/auth/guest-qr", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ guest_token: guestTok }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            this.token = data.access_token;
+            localStorage.setItem("tiny_rms_token", this.token);
+            this.user = data.user;
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete("guest_token");
+            window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
+            this.notify("Guest Pass Active — View & Check-Out Mode");
+          } else {
+            const err = await res.json().catch(() => ({}));
+            this.notify(err.detail || "Guest QR Pass is disabled or expired", "error");
+          }
+        } catch (_) {}
+      }
+
       if (this.token) {
         try {
           this.user = await this.api("/api/auth/me");
@@ -225,6 +258,80 @@ function tinyRMSMobile() {
           this.user = null;
         }
       }
+    },
+
+    async loadMobileGuestAccess() {
+      if (this.user?.role !== "ADMIN") return;
+      try {
+        this.guestAccess = await this.api("/api/admin/guest-access");
+      } catch (_) {}
+    },
+
+    async openMobileGuestPassModal() {
+      await this.loadMobileGuestAccess();
+      this.showMobileGuestModal = true;
+    },
+
+    async toggleMobileGuestAccess(enable) {
+      try {
+        this.guestAccess = await this.api("/api/admin/guest-access", {
+          method: "PUT",
+          body: JSON.stringify({ enabled: Boolean(enable) }),
+        });
+        this.notify(this.guestAccess.enabled ? "Guest QR Pass Activated" : "Guest QR Pass Disabled");
+      } catch (e) {
+        this.notify(e.message, "error");
+      }
+    },
+
+    async regenerateMobileGuestPassToken() {
+      if (!confirm("Regenerate Guest QR Pass token? Previously printed Guest QR codes will stop working.")) {
+        return;
+      }
+      try {
+        this.guestAccess = await this.api("/api/admin/guest-access", {
+          method: "PUT",
+          body: JSON.stringify({ regenerate_token: true }),
+        });
+        this.notify("Generated new Guest QR Pass token");
+      } catch (e) {
+        this.notify(e.message, "error");
+      }
+    },
+
+    mobileGuestPassThermalPngUrl() {
+      if (!this.guestAccess?.guest_token) return "";
+      return `/api/qr/guest-pass/label.png?size=40x30&base_url=${encodeURIComponent(
+        window.location.origin
+      )}&token=${encodeURIComponent(this.token)}&v=${encodeURIComponent(this.guestAccess.guest_token)}`;
+    },
+
+    async downloadMobileGuestPassPng() {
+      const url = this.mobileGuestPassThermalPngUrl();
+      if (!url) return;
+      try {
+        const res = await fetch(url, {
+          headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
+        });
+        if (!res.ok) throw new Error("Failed to download Guest Pass sticker PNG");
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = objUrl;
+        a.download = "tiny_rms_guest_pass_40x30.png";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 1500);
+        this.notify("Downloaded Guest Pass 203-DPI PNG");
+      } catch (e) {
+        this.notify(e.message, "error");
+      }
+    },
+
+    async printMobileGuestPassViaBle() {
+      this.mobileLabelTarget = { type: "guest", id: 1, title: "Guest Pass", size: "40x30" };
+      await this.printMobileLabelViaBle();
     },
 
     async loadSiteTheme() {
@@ -366,14 +473,19 @@ function tinyRMSMobile() {
     },
 
     async refreshAll() {
-      await Promise.all([
+      const tasks = [
         this.loadDashboard(),
         this.loadCategories(),
         this.loadLocations(),
         this.loadItems(),
-        this.loadProjects(),
-        this.loadRestock(),
-      ]);
+      ];
+      if (this.user?.role !== "GUEST") {
+        tasks.push(this.loadProjects(), this.loadRestock());
+      }
+      if (this.user?.role === "ADMIN") {
+        tasks.push(this.loadMobileGuestAccess());
+      }
+      await Promise.all(tasks);
     },
 
     async loadDashboard() {
@@ -745,15 +857,22 @@ function tinyRMSMobile() {
 
     async checkoutMobileItem(item) {
       if (!item) return;
-      const who = prompt("Checked out by / Where is it in use?", this.user?.username || "In Use");
-      if (!who || !who.trim()) return;
+      const defaultWho = this.user?.role === "GUEST" ? "Guest" : (this.user?.username || "In Use");
+      const who = prompt("Checked out by / Where is it in use?", defaultWho);
+      if (who === null) return;
+      const cleanWho = (who || "").trim() || defaultWho;
       const note = prompt("Optional note:", "") || "";
       try {
         const updated = await this.api(`/api/items/${item.id}/checkout`, {
           method: "POST",
-          body: JSON.stringify({ checked_out_by: who.trim(), note: note.trim() }),
+          body: JSON.stringify({ checked_out_by: cleanWho, note: note.trim() }),
         });
-        this.detailItem = updated;
+        if (this.detailItem && this.detailItem.id === updated.id) {
+          this.detailItem = updated;
+        }
+        if (this.scanResult && this.scanResult.item && this.scanResult.item.id === updated.id) {
+          this.scanResult.item = updated;
+        }
         this.notify(`Checked out to ${updated.checked_out_by}`);
         await this.refreshAll();
       } catch (e) {
@@ -765,7 +884,12 @@ function tinyRMSMobile() {
       if (!item) return;
       try {
         const updated = await this.api(`/api/items/${item.id}/checkin`, { method: "POST" });
-        this.detailItem = updated;
+        if (this.detailItem && this.detailItem.id === updated.id) {
+          this.detailItem = updated;
+        }
+        if (this.scanResult && this.scanResult.item && this.scanResult.item.id === updated.id) {
+          this.scanResult.item = updated;
+        }
         this.notify("Checked back in");
         await this.refreshAll();
       } catch (e) {
@@ -1638,6 +1762,7 @@ function tinyRMSMobile() {
     mobileLabelPngUrl() {
       const t = this.mobileLabelTarget;
       if (!t || !t.id) return "";
+      if (t.type === "guest") return this.mobileGuestPassThermalPngUrl();
       return `/api/qr/${t.type}/${t.id}/label.png?size=${encodeURIComponent(t.size || "40x30")}`;
     },
 

@@ -4,6 +4,13 @@ function tinyRMS() {
     token: localStorage.getItem("tiny_rms_token") || "",
     siteTheme: "classic_workbench",
     itemViewMode: "table", // "table" | "cards"
+    showGuestPassModal: false,
+    guestPassLabelSize: "40x30",
+    guestAccess: {
+      enabled: false,
+      guest_token: "",
+      qr_url: "",
+    },
     availableThemes: [
       {
         id: "classic_workbench",
@@ -292,6 +299,33 @@ function tinyRMS() {
       localStorage.removeItem("tiny_rms_bt_transport");
       localStorage.removeItem("tiny_rms_bt_name");
       await this.loadSiteTheme();
+
+      // Check for passwordless Guest QR Pass token in URL (?guest_token=...)
+      const params = new URLSearchParams(window.location.search);
+      const guestTok = params.get("guest_token");
+      if (guestTok) {
+        try {
+          const res = await fetch("/api/auth/guest-qr", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ guest_token: guestTok }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            this.token = data.access_token;
+            localStorage.setItem("tiny_rms_token", this.token);
+            this.user = data.user;
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete("guest_token");
+            window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
+            this.notify("Signed in with Guest QR Pass (View & Check-Out Mode)");
+          } else {
+            const err = await res.json().catch(() => ({}));
+            this.notify(err.detail || "Guest QR Pass is disabled or expired", "error");
+          }
+        } catch (_) {}
+      }
+
       if (this.token) {
         try {
           this.user = await this.api("/api/auth/me");
@@ -300,6 +334,152 @@ function tinyRMS() {
         } catch (_) {
           this.user = null;
         }
+      }
+    },
+
+    async loadGuestAccess() {
+      if (this.user?.role !== "ADMIN") return;
+      try {
+        this.guestAccess = await this.api("/api/admin/guest-access");
+      } catch (_) {}
+    },
+
+    async openGuestPassModal() {
+      await this.loadGuestAccess();
+      this.showGuestPassModal = true;
+    },
+
+    async toggleGuestAccess(enable) {
+      try {
+        this.guestAccess = await this.api("/api/admin/guest-access", {
+          method: "PUT",
+          body: JSON.stringify({ enabled: Boolean(enable) }),
+        });
+        this.notify(
+          this.guestAccess.enabled
+            ? "Guest Account & Phone QR Pass ACTIVATED"
+            : "Guest Account & Phone QR Pass DISABLED"
+        );
+      } catch (e) {
+        this.notify(e.message, "error");
+      }
+    },
+
+    async regenerateGuestPassToken() {
+      if (!confirm("Regenerate the Guest QR Pass token? Previously printed Guest QR codes will stop working immediately.")) {
+        return;
+      }
+      try {
+        this.guestAccess = await this.api("/api/admin/guest-access", {
+          method: "PUT",
+          body: JSON.stringify({ regenerate_token: true }),
+        });
+        this.notify("Generated a new Guest QR Pass token (old QR passes revoked)");
+      } catch (e) {
+        this.notify(e.message, "error");
+      }
+    },
+
+    guestPassFullUrl() {
+      if (!this.guestAccess?.guest_token) return "";
+      return `${window.location.origin}/g/${this.guestAccess.guest_token}`;
+    },
+
+    guestPassQrSvgUrl() {
+      if (!this.guestAccess?.guest_token) return "";
+      return `/api/qr/guest-pass.svg?base_url=${encodeURIComponent(window.location.origin)}&token=${encodeURIComponent(
+        this.token
+      )}&v=${encodeURIComponent(this.guestAccess.guest_token)}`;
+    },
+
+    guestPassThermalPngUrl() {
+      if (!this.guestAccess?.guest_token) return "";
+      return `/api/qr/guest-pass/label.png?size=${encodeURIComponent(
+        this.guestPassLabelSize || "40x30"
+      )}&base_url=${encodeURIComponent(window.location.origin)}&token=${encodeURIComponent(
+        this.token
+      )}&v=${encodeURIComponent(this.guestAccess.guest_token)}`;
+    },
+
+    async copyGuestPassUrl() {
+      const url = this.guestPassFullUrl();
+      if (!url) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        this.notify("Copied Guest QR Pass link to clipboard");
+      } catch (_) {
+        this.notify(url);
+      }
+    },
+
+    async downloadGuestPassPng() {
+      const url = this.guestPassThermalPngUrl();
+      if (!url) return;
+      try {
+        const res = await fetch(url, {
+          headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
+        });
+        if (!res.ok) throw new Error("Failed to download Guest Pass sticker PNG");
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = objUrl;
+        a.download = `tiny_rms_guest_pass_${this.guestPassLabelSize || "40x30"}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 1500);
+        this.notify("Downloaded 203-DPI Guest Pass Sticker PNG");
+      } catch (e) {
+        this.notify(e.message, "error");
+      }
+    },
+
+    printGuestPassCardWindow() {
+      const svgUrl = this.guestPassQrSvgUrl();
+      const linkUrl = this.guestPassFullUrl();
+      if (!svgUrl) return;
+      const w = window.open("", "_blank", "width=480,height=620");
+      if (!w) {
+        this.notify("Allow pop-ups to print the Guest Pass sheet", "error");
+        return;
+      }
+      w.document.write(`<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>tiny_RMS Guest QR Pass</title>
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 92vh; margin: 0; }
+  .card { border: 3px solid #000; border-radius: 6px; padding: 24px 28px; text-align: center; max-width: 320px; }
+  .badge { background: #000; color: #fff; font-weight: 900; font-size: 16px; letter-spacing: 1px; padding: 6px 14px; display: inline-block; margin-bottom: 12px; }
+  h1 { font-size: 22px; margin: 0 0 6px 0; }
+  p { font-size: 13px; color: #333; margin: 4px 0 14px 0; font-weight: 600; }
+  img { width: 220px; height: 220px; border: 1px solid #ccc; padding: 6px; }
+  .url { font-family: monospace; font-size: 10px; color: #444; word-break: break-all; margin-top: 12px; }
+</style></head>
+<body>
+  <div class="card">
+    <div class="badge">tiny_RMS GUEST PASS</div>
+    <h1>SCAN WITH PHONE</h1>
+    <p>View Items, Storage Locations &amp; Check Out — No Login Required</p>
+    <img src="${svgUrl}" onload="setTimeout(() => { window.print(); }, 250);" />
+    <div class="url">${linkUrl}</div>
+  </div>
+</body></html>`);
+      w.document.close();
+    },
+
+    async printGuestPassViaBluetooth() {
+      const pngUrl = this.guestPassThermalPngUrl();
+      if (!pngUrl) return;
+      this.blePrinting = true;
+      try {
+        const transport = await this.ensureBleThermalPrinter();
+        const packet = await this.buildPhomemoRasterPacketFromUrl(pngUrl);
+        await this.sendBtPacketToTransport(transport, packet);
+        this.notify("Printed Guest QR Pass sticker via Bluetooth");
+      } catch (e) {
+        this.notify(e.message || "Bluetooth print failed", "error");
+      } finally {
+        this.blePrinting = false;
       }
     },
 
@@ -460,14 +640,19 @@ function tinyRMS() {
     },
 
     async refreshAll() {
-      await Promise.all([
+      const tasks = [
         this.loadDashboard(),
         this.loadCategories(),
         this.loadLocations(),
         this.loadItems(),
-        this.loadProjects(),
-        this.loadRestock(),
-      ]);
+      ];
+      if (this.user?.role !== "GUEST") {
+        tasks.push(this.loadProjects(), this.loadRestock());
+      }
+      if (this.user?.role === "ADMIN") {
+        tasks.push(this.loadGuestAccess());
+      }
+      await Promise.all(tasks);
     },
 
     async loadDashboard() {

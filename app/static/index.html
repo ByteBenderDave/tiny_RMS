@@ -607,13 +607,21 @@
           <span>Mobile View</span>
         </a>
 
-        <button @click="openUserModal()"
+        <button x-show="user?.role !== 'GUEST'"
+                @click="openUserModal()"
                 class="px-2 py-0.5 text-[11px] hover:bg-white/15 border border-transparent hover:border-white/25 flex items-center gap-1.5"
                 style="border-radius: 2px;">
           <span class="status-dot status-dot-green"></span>
           <span class="font-semibold" x-text="user?.username"></span>
           <span class="text-blue-200 text-[10px]" x-text="`[${user?.role}]`"></span>
         </button>
+
+        <span x-show="user?.role === 'GUEST'"
+              class="px-2 py-0.5 text-[11px] bg-amber-500/20 border border-amber-300 text-amber-100 font-bold flex items-center gap-1.5"
+              style="border-radius: 2px;">
+          <span class="status-dot status-dot-yellow"></span>
+          <span>GUEST PASS (View &amp; Check-Out)</span>
+        </span>
 
         <button @click="logout()"
                 class="px-2 py-0.5 text-[11px] bg-[#002d52] hover:bg-red-700 border border-white/20 transition"
@@ -647,7 +655,8 @@
           <span class="text-[10px] text-slate-500 font-normal" x-text="`(${dashboard.locations_count || 0})`"></span>
         </button>
 
-        <button @click="activeTab = 'projects'; loadProjects()"
+        <button x-show="user?.role !== 'GUEST'"
+                @click="activeTab = 'projects'; loadProjects()"
                 :class="activeTab === 'projects'
                   ? 'bg-[#f8f9fa] text-[#003e70] font-bold border-t-2 border-t-[#005a9e] -mb-[1px] pb-[5px]'
                   : 'bg-[#ced6df] text-slate-700 hover:bg-[#e6ebf0] pb-[4px]'"
@@ -659,7 +668,8 @@
                 x-text="dashboard.active_projects"></span>
         </button>
 
-        <button @click="activeTab = 'restock'; loadRestock()"
+        <button x-show="user?.role !== 'GUEST'"
+                @click="activeTab = 'restock'; loadRestock()"
                 :class="activeTab === 'restock'
                   ? 'bg-[#f8f9fa] text-[#003e70] font-bold border-t-2 border-t-[#005a9e] -mb-[1px] pb-[5px]'
                   : 'bg-[#ced6df] text-slate-700 hover:bg-[#e6ebf0] pb-[4px]'"
@@ -763,55 +773,69 @@
     <div class="h-[34px] px-2 flex items-center justify-between border-b border-[#b8c2cc] flex-shrink-0 no-print"
          style="background: linear-gradient(180deg, #f8f9fa 0%, #e9ecef 100%);">
       <div class="flex items-center gap-0.5">
-        <button @click="toolbarNew()"
+        <button x-show="user?.role !== 'GUEST'"
+                @click="toolbarNew()"
                 :disabled="activeTab === 'restock'"
                 class="rms-tb-btn" title="Create New Record">
           <span class="text-emerald-700 font-bold text-sm leading-none">+</span>
           <span class="font-semibold">New</span>
         </button>
 
-        <button @click="toolbarEdit()"
+        <button x-show="user?.role !== 'GUEST'"
+                @click="toolbarEdit()"
                 :disabled="(activeTab === 'inventory' && !detailItem) || (activeTab === 'locations' && !selectedLocation) || activeTab === 'projects' || activeTab === 'restock' || activeTab === 'labels'"
                 class="rms-tb-btn" title="Edit Selected Record">
           <svg class="w-3.5 h-3.5 text-[#005a9e]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
           <span>Edit</span>
         </button>
 
-        <button @click="cloneItem(detailItem)"
+        <button x-show="user?.role !== 'GUEST'"
+                @click="cloneItem(detailItem)"
                 :disabled="activeTab !== 'inventory' || !detailItem"
                 class="rms-tb-btn" title="Clone / Duplicate Selected Item">
           <svg class="w-3.5 h-3.5 text-[#005a9e]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           <span>Clone Item</span>
         </button>
 
-        <button @click="toolbarDelete()"
+        <button x-show="user?.role !== 'GUEST'"
+                @click="toolbarDelete()"
                 :disabled="(activeTab === 'locations' && !selectedLocation) || (activeTab === 'projects' && !activeProject) || activeTab === 'inventory' || activeTab === 'restock' || activeTab === 'labels' || activeTab === 'purge'"
                 class="rms-tb-btn" title="Delete Selected Location or Order (Use System Administration -> Delete / Purge Items to delete items)">
           <span class="text-red-700 font-bold">×</span>
           <span>Delete</span>
         </button>
 
-        <div class="h-4 w-[1px] bg-[#c2c9d1] mx-1.5"></div>
+        <div x-show="user?.role !== 'GUEST'" class="h-4 w-[1px] bg-[#c2c9d1] mx-1.5"></div>
 
         <button @click="toolbarRefresh()" class="rms-tb-btn" title="Reload View Data">
           <svg class="w-3.5 h-3.5 text-[#005a9e]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           <span>Refresh</span>
         </button>
 
-        <button @click="openCategoryModal()" class="rms-tb-btn" title="Manage Item Categories">
+        <button x-show="user?.role !== 'GUEST'" @click="openCategoryModal()" class="rms-tb-btn" title="Manage Item Categories">
           <span>Item Categories</span>
         </button>
 
         <div class="h-4 w-[1px] bg-[#c2c9d1] mx-1.5"></div>
 
-        <button @click="toolbarDirectBtPrint()"
+        <button @click="detailItem && (detailItem.is_checked_out ? checkinItem(detailItem) : openCheckoutModal(detailItem))"
+                :disabled="activeTab !== 'inventory' || !detailItem"
+                class="rms-tb-btn" title="Check Out or Return Selected Item">
+          <span class="font-bold"
+                :class="detailItem?.is_checked_out ? 'text-emerald-800' : 'text-indigo-800'"
+                x-text="detailItem?.is_checked_out ? 'Check In (Return)' : 'Check Out'"></span>
+        </button>
+
+        <button x-show="user?.role !== 'GUEST'"
+                @click="toolbarDirectBtPrint()"
                 :disabled="blePrinting || (activeTab === 'inventory' && !detailItem) || (activeTab === 'locations' && !selectedLocation) || (activeTab !== 'inventory' && activeTab !== 'locations')"
                 class="rms-tb-btn" title="Print QR Sticker for Selected Record">
           <span class="status-dot" :class="btConnectedName() ? 'status-dot-green' : 'status-dot-gray'"></span>
           <span class="font-bold text-[#005a9e]" x-text="blePrinting ? 'Printing...' : 'Print Label'"></span>
         </button>
 
-        <button @click="openMovementModal(detailItem)"
+        <button x-show="user?.role !== 'GUEST'"
+                @click="openMovementModal(detailItem)"
                 :disabled="activeTab !== 'inventory' || !detailItem"
                 class="rms-tb-btn" title="Move Stock (Scrap, Receipt, Correction, Transfer) for Selected Item">
           <svg class="w-3.5 h-3.5 text-[#005a9e]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 16l-4-4 4-4M3 12h12M17 8l4 4-4 4"/></svg>
@@ -822,6 +846,13 @@
                 class="rms-tb-btn" title="Open Webcam QR &amp; Barcode Scanner">
           <svg class="w-3.5 h-3.5 text-[#003e70]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"/></svg>
           <span class="font-semibold text-[#003e70]">Webcam Scan</span>
+        </button>
+
+        <button x-show="user?.role === 'ADMIN'"
+                @click="openGuestPassModal()"
+                class="rms-tb-btn" title="Activate Guest Account &amp; Print Phone QR Pass">
+          <span class="status-dot" :class="guestAccess.enabled ? 'status-dot-green' : 'status-dot-gray'"></span>
+          <span class="font-bold text-[#003e70]">Guest QR Pass</span>
         </button>
 
         <button x-show="activeTab === 'labels'" @click="window.print()" :disabled="labelQueue.length === 0" class="rms-tb-btn">
@@ -960,7 +991,8 @@
                 </template>
               </div>
 
-              <div @click="activeTab = 'restock'; loadRestock()"
+              <div x-show="user?.role !== 'GUEST'"
+                   @click="activeTab = 'restock'; loadRestock()"
                    :class="activeTab === 'restock' ? 'bg-[#cfe6fc] text-[#003e70] font-semibold border border-[#91c2f2]' : 'hover:bg-[#e8eff7] text-slate-700 border border-transparent'"
                    class="px-2 py-1 cursor-pointer flex items-center justify-between" style="border-radius: 2px;">
                 <span>Disposition / Restock</span>
@@ -970,7 +1002,7 @@
           </div>
 
           <!-- Folder: Production / Orders -->
-          <div>
+          <div x-show="user?.role !== 'GUEST'">
             <div @click="treeOpen.orders = !treeOpen.orders"
                  class="px-1.5 py-1 font-bold text-slate-800 hover:bg-[#e2eaf3] cursor-pointer flex items-center gap-1">
               <span class="w-3 text-[10px] text-slate-500 font-mono" x-text="treeOpen.orders ? '[-]' : '[+]'"></span>
@@ -987,7 +1019,7 @@
           </div>
 
           <!-- Folder: System Administration -->
-          <div>
+          <div x-show="user?.role !== 'GUEST'">
             <div @click="treeOpen.system = !treeOpen.system"
                  class="px-1.5 py-1 font-bold text-slate-800 hover:bg-[#e2eaf3] cursor-pointer flex items-center gap-1">
               <span class="w-3 text-[10px] text-slate-500 font-mono" x-text="treeOpen.system ? '[-]' : '[+]'"></span>
@@ -1023,6 +1055,14 @@
               <div @click="openUserModal()"
                    class="px-2 py-1 cursor-pointer hover:bg-[#e8eff7] text-slate-700">
                 <span>Users &amp; Passwords</span>
+              </div>
+              <div x-show="user?.role === 'ADMIN'"
+                   @click="openGuestPassModal()"
+                   class="px-2 py-1 cursor-pointer hover:bg-[#e8eff7] text-[#005a9e] font-semibold flex items-center justify-between" style="border-radius: 2px;">
+                <span>Guest Access &amp; QR Pass</span>
+                <span class="text-[9px] uppercase px-1 border"
+                      :class="guestAccess.enabled ? 'bg-emerald-100 text-emerald-900 border-emerald-400 font-bold' : 'bg-slate-100 text-slate-600 border-slate-300'"
+                      x-text="guestAccess.enabled ? 'Active' : 'Off'"></span>
               </div>
               <div x-show="user?.role === 'ADMIN'"
                    @click="activeTab = 'themes'"
@@ -1463,14 +1503,14 @@
               </div>
 
               <div class="flex items-center gap-1.5 pb-1">
-                <button @click="openItemForm(detailItem)" class="rms-btn py-0.5 px-2 text-[11px]">Edit Master</button>
-                <button @click="cloneItem(detailItem)" class="rms-btn py-0.5 px-2 text-[11px] font-semibold text-[#003e70]">Clone Item</button>
-                <button @click="openMovementModal(detailItem)" class="rms-btn py-0.5 px-2 text-[11px] font-semibold text-[#003e70]">Move Stock</button>
+                <button x-show="user?.role !== 'GUEST'" @click="openItemForm(detailItem)" class="rms-btn py-0.5 px-2 text-[11px]">Edit Master</button>
+                <button x-show="user?.role !== 'GUEST'" @click="cloneItem(detailItem)" class="rms-btn py-0.5 px-2 text-[11px] font-semibold text-[#003e70]">Clone Item</button>
+                <button x-show="user?.role !== 'GUEST'" @click="openMovementModal(detailItem)" class="rms-btn py-0.5 px-2 text-[11px] font-semibold text-[#003e70]">Move Stock</button>
                 <button x-show="!detailItem?.is_checked_out" @click="openCheckoutModal(detailItem)"
                         class="rms-btn py-0.5 px-2 text-[11px] font-semibold text-indigo-800">Check Out / In Use</button>
                 <button x-show="detailItem?.is_checked_out" @click="checkinItem(detailItem)"
                         class="rms-btn py-0.5 px-2 text-[11px] font-semibold text-emerald-800">Check In</button>
-                <button @click="directBtPrintObject('item', detailItem)" :disabled="blePrinting"
+                <button x-show="user?.role !== 'GUEST'" @click="directBtPrintObject('item', detailItem)" :disabled="blePrinting"
                         class="rms-btn py-0.5 px-2 text-[11px] font-bold text-[#005a9e]"
                         title="Print QR Sticker for this Item">
                   <span x-text="blePrinting ? 'Printing...' : 'Print Label'"></span>
@@ -3948,7 +3988,7 @@
     </div>
   </div>
 
-  <!-- Full-Size Item Picture Lightbox -->
+      <!-- Full-Size Item Picture Lightbox -->
   <div x-show="lightboxImageUrl" x-cloak
        @click="lightboxImageUrl = null"
        class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-6 no-print">
@@ -3961,6 +4001,120 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=19"></script>
+  <!-- ===================================================================== -->
+  <!-- DIALOG: GUEST ACCOUNT & PASSWORDLESS PHONE QR PASS (ADMIN ONLY)       -->
+  <!-- ===================================================================== -->
+  <div x-show="showGuestPassModal && user?.role === 'ADMIN'" x-cloak
+       class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 no-print select-text"
+       @click.self="showGuestPassModal = false">
+    <div class="bg-[#f4f6f9] border border-[#003e70] shadow-2xl max-w-lg w-full overflow-hidden" style="border-radius: 2px;">
+      <div class="px-3.5 py-2 text-white flex items-center justify-between"
+           style="background: linear-gradient(180deg, #005a9e 0%, #003e70 100%);">
+        <div class="flex items-center gap-2">
+          <span class="status-dot" :class="guestAccess.enabled ? 'status-dot-green' : 'status-dot-gray'"></span>
+          <span class="font-bold text-xs">Guest Account &amp; Passwordless Phone QR Pass (Admin Control)</span>
+        </div>
+        <button @click="showGuestPassModal = false" class="text-white/80 hover:text-white font-bold">✕</button>
+      </div>
+
+      <div class="p-4 space-y-3 text-xs max-h-[88vh] overflow-y-auto">
+        <!-- Activation Toggle Card -->
+        <div class="bg-white border border-[#c2c9d1] p-3 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-extrabold text-sm text-[#003e70]">Guest Account Status</div>
+            <p class="text-[11px] text-slate-600 mt-0.5">
+              When active, scanning the QR pass below with any phone opens tiny_RMS immediately with <b>no login required</b>. Guests can view items, storage locations, and check items out or back in.
+            </p>
+          </div>
+          <button type="button"
+                  @click="toggleGuestAccess(!guestAccess.enabled)"
+                  :class="guestAccess.enabled ? 'bg-emerald-700 hover:bg-emerald-800 border-emerald-900 text-white' : 'bg-slate-200 hover:bg-slate-300 border-slate-400 text-slate-800'"
+                  class="px-3.5 py-2 border font-extrabold text-xs flex-shrink-0"
+                  style="border-radius: 3px;"
+                  x-text="guestAccess.enabled ? 'ACTIVE (Click to Disable)' : 'DISABLED (Click to Activate)'"></button>
+        </div>
+
+        <!-- QR Code & 203-DPI Thermal Label Preview -->
+        <div class="bg-white border border-[#c2c9d1] p-3 space-y-3">
+          <div class="flex items-center justify-between border-b border-[#e2e7ec] pb-1.5">
+            <span class="font-bold text-[11px] text-[#003e70] uppercase">Printable Phone QR Pass &amp; 203-DPI Thermal Sticker</span>
+            <select x-model="guestPassLabelSize" class="rms-input py-0.5 text-[11px]">
+              <option value="40x30">40 x 30 mm (Phomemo / MX06 Default)</option>
+              <option value="50x30">50 x 30 mm (Wide Sticker)</option>
+              <option value="50x50">50 x 50 mm (Square Sticker)</option>
+              <option value="40x20">40 x 20 mm (Compact Sticker)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+            <!-- Standard QR SVG Card -->
+            <div class="border border-[#dce1e7] bg-[#f8fafc] p-3 flex flex-col items-center text-center">
+              <div class="text-[10px] font-extrabold uppercase text-[#003e70] tracking-wider mb-1">Phone Camera QR Pass</div>
+              <img x-show="guestAccess.guest_token"
+                   :src="guestPassQrSvgUrl()"
+                   alt="Guest Pass QR Code"
+                   class="w-36 h-36 border border-slate-300 bg-white p-1" />
+              <div class="text-[10px] font-bold text-slate-700 mt-1.5">Scan with Phone Camera</div>
+              <div class="text-[10px] text-slate-500">No username or password required</div>
+            </div>
+
+            <!-- 203-DPI Thermal Sticker Preview -->
+            <div class="border border-[#dce1e7] bg-[#f8fafc] p-3 flex flex-col items-center text-center">
+              <div class="text-[10px] font-extrabold uppercase text-[#003e70] tracking-wider mb-1">203-DPI Thermal Sticker Preview</div>
+              <img x-show="guestAccess.guest_token"
+                   :src="guestPassThermalPngUrl()"
+                   alt="203-DPI Guest Pass Thermal Sticker"
+                   class="max-h-36 w-auto border border-slate-400 bg-white"
+                   style="image-rendering: pixelated;" />
+              <div class="text-[10px] font-mono text-slate-500 mt-1.5"
+                   x-text="`${guestPassLabelSize} mm @ 203 DPI (1-Bit Monochrome)`"></div>
+            </div>
+          </div>
+
+          <div class="bg-[#f0f5fa] border border-[#c5d7eb] p-2 text-[11px] flex items-center justify-between gap-2">
+            <div class="truncate">
+              <span class="font-bold text-[#003e70]">Direct QR Link:</span>
+              <code class="font-mono text-slate-800 ml-1" x-text="guestPassFullUrl()"></code>
+            </div>
+            <button type="button" @click="copyGuestPassUrl()" class="rms-btn py-0.5 px-2 text-[10.5px] flex-shrink-0">Copy Link</button>
+          </div>
+
+          <!-- Action Buttons: Bluetooth Thermal Print, Sheet Print, Download PNG, Rotate Token -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+            <button type="button"
+                    @click="printGuestPassViaBluetooth()"
+                    :disabled="blePrinting"
+                    class="rms-btn-primary py-2 px-3 font-bold text-xs">
+              <span x-text="blePrinting ? 'Printing...' : 'Print Label (Bluetooth)'"></span>
+            </button>
+            <button type="button"
+                    @click="printGuestPassCardWindow()"
+                    class="rms-btn py-2 px-3 font-bold text-xs text-[#003e70]">
+              Print Pass Sheet
+            </button>
+            <button type="button"
+                    @click="downloadGuestPassPng()"
+                    class="rms-btn py-2 px-3 font-bold text-xs text-[#005a9e]">
+              Download Sticker PNG
+            </button>
+          </div>
+        </div>
+
+        <!-- Security / Token Rotation -->
+        <div class="bg-white border border-[#c2c9d1] p-2.5 flex items-center justify-between gap-3">
+          <div class="text-[11px] text-slate-600">
+            <b>Revoke Printed QR Passes:</b> Regenerating the token immediately invalidates any previously printed Guest QR code stickers.
+          </div>
+          <button type="button"
+                  @click="regenerateGuestPassToken()"
+                  class="rms-btn py-1 px-2.5 text-[11px] text-red-700 font-bold flex-shrink-0">
+            Regenerate QR Token
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=20"></script>
 </body>
 </html>
