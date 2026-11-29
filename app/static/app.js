@@ -126,17 +126,19 @@ function tinyRMS() {
     labelThermalPngPreview: true,
     showBtPrinterModal: false,
     blePrinting: false,
-    btTransportMode: "server", // "server" | "ble" | "serial"
+    btTransportMode: "ble", // "ble" (Browser Web Bluetooth) | "serial" (Browser Web Serial) | "server" (Server host Bluetooth)
     serverBtScanning: false,
     serverBtDevices: [],
     serverBtConfig: {
-      transport: localStorage.getItem("tiny_rms_bt_transport") || "ble",
-      address: localStorage.getItem("tiny_rms_bt_addr") || "AUTO",
-      name: localStorage.getItem("tiny_rms_bt_name") || "Auto-Detect BLE Printer",
+      transport: "ble",
+      address: "",
+      name: "",
       channel: 1,
     },
     bleDevice: null,
     bleWriteChar: null,
+    bleNotifyChar: null,
+    bleFlowPaused: false,
     serialPort: null,
     btStatusLog: "",
     btSettings: {
@@ -1771,18 +1773,20 @@ function tinyRMS() {
     },
 
     async ensureBleThermalPrinter() {
-      if (this.btTransportMode === "server" && this.serverBtConfig.address) {
-        return { mode: "server", config: this.serverBtConfig };
+      if (this.btTransportMode === "ble" && this.bleDevice && this.bleDevice.gatt && this.bleDevice.gatt.connected && this.bleWriteChar) {
+        return { mode: "ble", char: this.bleWriteChar };
       }
       if (this.btTransportMode === "serial" && this.serialPort && this.serialPort.writable) {
         return { mode: "serial", port: this.serialPort };
       }
-      if (this.bleDevice && this.bleDevice.gatt && this.bleDevice.gatt.connected && this.bleWriteChar) {
-        return { mode: "ble", char: this.bleWriteChar };
-      }
-      if (this.serverBtConfig.address) {
-        this.btTransportMode = "server";
+      if (this.btTransportMode === "server" && this.serverBtConfig.address && this.serverBtConfig.address !== "AUTO") {
         return { mode: "server", config: this.serverBtConfig };
+      }
+      if (!window.isSecureContext) {
+        this.showBtPrinterModal = true;
+        const httpsUrl = `https://${window.location.hostname}:8443/`;
+        this.btStatusLog = `Web Bluetooth requires HTTPS! You are currently on HTTP (${window.location.origin}). Click "Switch to Secure HTTPS (:8443)" above to enable direct Browser Bluetooth.`;
+        throw new Error(`Open ${httpsUrl} (HTTPS port 8443) to use Browser Bluetooth!`);
       }
       if (navigator.bluetooth) {
         try {
@@ -1792,33 +1796,30 @@ function tinyRMS() {
           const msg = String(bleErr?.message || bleErr || "");
           if (msg.toLowerCase().includes("disabled") || msg.toLowerCase().includes("not available")) {
             this.showBtPrinterModal = true;
-            await this.discoverServerBtPrinters();
-            throw new Error(
-              "Browser Web Bluetooth is disabled in your browser. Select your printer in 'Option A: Server-Side Direct Bluetooth' in the popup to print directly from the server!"
-            );
+            this.btStatusLog =
+              "Web Bluetooth is disabled in your browser settings. In Brave: open brave://settings/privacy and enable 'Web Bluetooth API'. In Chrome: open chrome://flags/#enable-web-bluetooth.";
+            throw new Error(this.btStatusLog);
           }
           throw bleErr;
         }
       }
       this.showBtPrinterModal = true;
-      await this.discoverServerBtPrinters();
       throw new Error(
-        "Select your printer under 'Option A: Server-Side Direct Bluetooth' to print directly without browser Web Bluetooth."
+        "Web Bluetooth is not enabled in this browser. Open https://" +
+          window.location.hostname +
+          ":8443 in Chrome/Edge (or enable Web Bluetooth in Brave)."
       );
     },
 
     btConnectedName() {
-      if (this.btTransportMode === "server" && this.serverBtConfig.address) {
-        return this.serverBtConfig.name || `${this.serverBtConfig.address} (${this.serverBtConfig.transport.toUpperCase()})`;
+      if (this.bleDevice && this.bleDevice.gatt && this.bleDevice.gatt.connected && this.bleWriteChar) {
+        return `${this.bleDevice.name || "BLE Thermal Printer"} (Browser BLE)`;
       }
-      if (this.btTransportMode === "ble" && this.bleDevice && this.bleDevice.gatt && this.bleDevice.gatt.connected && this.bleWriteChar) {
-        return this.bleDevice.name || "BLE Thermal Printer";
-      }
-      if (this.btTransportMode === "serial" && this.serialPort && this.serialPort.writable) {
+      if (this.serialPort && this.serialPort.writable) {
         return "Bluetooth Serial / USB";
       }
-      if (this.serverBtConfig.address) {
-        return this.serverBtConfig.name || this.serverBtConfig.address;
+      if (this.btTransportMode === "server" && this.serverBtConfig.address && this.serverBtConfig.address !== "AUTO") {
+        return `Server: ${this.serverBtConfig.name || this.serverBtConfig.address}`;
       }
       return "";
     },
@@ -1881,56 +1882,82 @@ function tinyRMS() {
     },
 
     async connectBtBlePrinter() {
-      if (!navigator.bluetooth) {
-        this.btStatusLog = "Web Bluetooth is not available. Open https://<server-ip>:8443 in Chrome/Edge.";
+      if (!window.isSecureContext) {
+        this.btStatusLog = `Web Bluetooth requires HTTPS. Open https://${window.location.hostname}:8443/ instead of port 8000.`;
         throw new Error(this.btStatusLog);
       }
-      this.btStatusLog = "Scanning for Bluetooth Low Energy (BLE) label printers...";
+      if (!navigator.bluetooth) {
+        this.btStatusLog =
+          "Web Bluetooth is disabled in this browser. In Brave: enable 'Web Bluetooth API' in brave://settings/privacy. In Chrome: enable chrome://flags/#enable-web-bluetooth.";
+        throw new Error(this.btStatusLog);
+      }
+      this.btStatusLog = "Opening browser Bluetooth picker (make sure MX06 is turned ON and NOT actively connected to another phone app)...";
       const optionalServices = [
+        0xae30,
+        0xaf30,
+        0xae3a,
         0xff00,
         0xfe00,
         0x18f0,
-        0xae30,
         0xfee7,
+        "0000ae30-0000-1000-8000-00805f9b34fb",
+        "0000af30-0000-1000-8000-00805f9b34fb",
+        "0000ae3a-0000-1000-8000-00805f9b34fb",
         "0000ff00-0000-1000-8000-00805f9b34fb",
         "0000fe00-0000-1000-8000-00805f9b34fb",
         "000018f0-0000-1000-8000-00805f9b34fb",
-        "0000ae30-0000-1000-8000-00805f9b34fb",
+        "0000fee7-0000-1000-8000-00805f9b34fb",
         "49535343-fe7d-4ae5-8fa9-9fafd205e455",
       ];
       const device = await navigator.bluetooth.requestDevice({
         acceptAllDevices: true,
         optionalServices,
       });
-      this.btStatusLog = `Connecting to ${device.name || "Bluetooth device"}...`;
+      this.btStatusLog = `Connecting GATT to ${device.name || "Bluetooth device"}...`;
       const server = await device.gatt.connect();
       const services = await server.getPrimaryServices();
       let writeChar = null;
-      // Phomemo M110 uses 0xFF02 (write) inside service 0xFF00
-      const preferredChars = ["0000ff02", "0000fe02", "00002af1", "0000ae01", "49535343-8841"];
+      let notifyChar = null;
+      // MX06 uses 0xAE01 (write) and 0xAE02 (notify) inside service 0xAE30; Phomemo M110 uses 0xFF02 inside 0xFF00
+      const preferredChars = ["0000ae01", "0000ff02", "0000fe02", "00002af1", "49535343-8841"];
       for (const svc of services) {
         const chars = await svc.getCharacteristics();
         for (const c of chars) {
           const uuid = (c.uuid || "").toLowerCase();
+          if (uuid.includes("0000ae02") && c.properties.notify) {
+            notifyChar = c;
+          }
           if (c.properties.write || c.properties.writeWithoutResponse) {
             if (preferredChars.some((p) => uuid.includes(p)) || !writeChar) {
               writeChar = c;
-              if (preferredChars.some((p) => uuid.includes(p))) break;
+              if (uuid.includes("0000ae01")) break;
             }
           }
-        }
-        if (writeChar && preferredChars.some((p) => (writeChar.uuid || "").toLowerCase().includes(p))) {
-          break;
         }
       }
       if (!writeChar) {
         this.btStatusLog = "Connected, but no writable GATT characteristic found on this device.";
         throw new Error(this.btStatusLog);
       }
+
+      this.bleFlowPaused = false;
+      if (notifyChar) {
+        try {
+          await notifyChar.startNotifications();
+          notifyChar.addEventListener("characteristicvaluechanged", (ev) => {
+            const val = new Uint8Array(ev.target.value.buffer);
+            if (val.length >= 7 && val[0] === 0x51 && val[1] === 0x78 && val[2] === 0xae) {
+              this.bleFlowPaused = val[6] !== 0x00;
+            }
+          });
+          this.bleNotifyChar = notifyChar;
+        } catch (_) {}
+      }
+
       this.bleDevice = device;
       this.bleWriteChar = writeChar;
       this.btTransportMode = "ble";
-      this.btStatusLog = `Connected via BLE to "${device.name || "Printer"}" (Char: ${writeChar.uuid})`;
+      this.btStatusLog = `Connected via Browser BLE to "${device.name || "Printer"}" (Char: ${writeChar.uuid})`;
       this.notify(`Connected to ${device.name || "Bluetooth Printer"}`);
       return writeChar;
     },
@@ -2010,10 +2037,11 @@ function tinyRMS() {
 
       if (protocol === "mx06_cat") {
         // 384-dot (48 bytes/line) MX06 Cat Printer 51 78 protocol (LSB-first per byte)
+        // IMPORTANT: Return an array of discrete 51 78 ... FF command packets so each BLE write is one valid command!
         const targetW = 384;
         const padLeft = Math.max(0, Math.floor((targetW - width) / 2));
         const energy = Math.round(6000 + (density / 15.0) * 11000);
-        const chunks = [
+        const cmds = [
           this.makeMx06Packet(0xa4, new Uint8Array([0x33])),
           this.makeMx06Packet(0xa6, new Uint8Array([0xaa, 0x55, 0x17, 0x38, 0x44, 0x5f, 0x5f, 0x5f, 0x44, 0x38, 0x2c])),
           this.makeMx06Packet(0xaf, new Uint8Array([energy & 0xff, (energy >> 8) & 0xff])),
@@ -2035,21 +2063,14 @@ function tinyRMS() {
             }
             row[xb] = b;
           }
-          chunks.push(this.makeMx06Packet(0xa2, row));
+          cmds.push(this.makeMx06Packet(0xa2, row));
         }
-        chunks.push(
+        cmds.push(
           this.makeMx06Packet(0xa1, new Uint8Array([55, 0x00])),
           this.makeMx06Packet(0xa6, new Uint8Array([0xaa, 0x55, 0x17, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x17])),
           this.makeMx06Packet(0xa3, new Uint8Array([0x00]))
         );
-        const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
-        const out = new Uint8Array(totalLen);
-        let pos = 0;
-        for (const c of chunks) {
-          out.set(c, pos);
-          pos += c.length;
-        }
-        return out;
+        return { isDiscreteCommands: true, commands: cmds };
       }
 
       // Convert RGBA canvas pixels into 1-bit monochrome raster rows (1 = black dot, 0 = white)
@@ -2150,25 +2171,55 @@ function tinyRMS() {
       return this.encodeThermalRasterBytes(pixels, width, height);
     },
 
-    async sendBtPacketToTransport(transport, packet) {
+    async sendBtPacketToTransport(transport, packetOrCmds) {
       if (transport.mode === "serial" && transport.port && transport.port.writable) {
         const writer = transport.port.writable.getWriter();
         try {
-          const chunkSize = 256;
-          for (let offset = 0; offset < packet.length; offset += chunkSize) {
-            await writer.write(packet.slice(offset, offset + chunkSize));
-            await new Promise((r) => setTimeout(r, 10));
+          if (packetOrCmds.isDiscreteCommands) {
+            for (const cmd of packetOrCmds.commands) {
+              await writer.write(cmd);
+              await new Promise((r) => setTimeout(r, 12));
+            }
+          } else {
+            const chunkSize = 256;
+            for (let offset = 0; offset < packetOrCmds.length; offset += chunkSize) {
+              await writer.write(packetOrCmds.slice(offset, offset + chunkSize));
+              await new Promise((r) => setTimeout(r, 10));
+            }
           }
         } finally {
           writer.releaseLock();
         }
         return;
       }
+
       const writeChar = transport.char || transport;
+      const canNoResp = Boolean(
+        writeChar.properties && writeChar.properties.writeWithoutResponse && writeChar.writeValueWithoutResponse
+      );
+
+      // Discrete command mode (MX06 51 78 protocol: each command packet MUST be sent as 1 GATT write without splitting!)
+      if (packetOrCmds && packetOrCmds.isDiscreteCommands) {
+        for (const cmd of packetOrCmds.commands) {
+          let waitLoops = 0;
+          while (this.bleFlowPaused && waitLoops < 100) {
+            await new Promise((r) => setTimeout(r, 20));
+            waitLoops++;
+          }
+          if (canNoResp) {
+            await writeChar.writeValueWithoutResponse(cmd);
+          } else {
+            await writeChar.writeValue(cmd);
+          }
+          await new Promise((r) => setTimeout(r, 15));
+        }
+        return;
+      }
+
       const chunkSize = 96; // Safe BLE MTU payload size for Phomemo M110 0xFF02 buffer
-      for (let offset = 0; offset < packet.length; offset += chunkSize) {
-        const slice = packet.slice(offset, offset + chunkSize);
-        if (writeChar.properties && writeChar.properties.writeWithoutResponse && writeChar.writeValueWithoutResponse) {
+      for (let offset = 0; offset < packetOrCmds.length; offset += chunkSize) {
+        const slice = packetOrCmds.slice(offset, offset + chunkSize);
+        if (canNoResp) {
           await writeChar.writeValueWithoutResponse(slice);
         } else {
           await writeChar.writeValue(slice);

@@ -1398,54 +1398,30 @@
                x-text="`1-Bit High-Contrast Thermal PNG (${mobileLabelTarget.size} mm @ 203 DPI)`"></div>
         </div>
 
-        <!-- Server-Side Direct Bluetooth Printer Selector (Works without browser Web Bluetooth) -->
-        <div class="bg-white border border-[#b8c2cc] rounded p-2.5 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-[#003e70] text-[11px]">Server-Side Direct Bluetooth Printer</span>
-            <button type="button" @click="discoverMobileServerBt()" :disabled="serverBtScanning"
-                    class="rms-btn py-1 px-2 text-[11px] font-bold text-[#005a9e]">
-              <span x-text="serverBtScanning ? 'Scanning...' : 'Scan Printers'"></span>
-            </button>
+        <div x-show="!isSecureContext" class="p-2.5 bg-amber-50 border border-amber-400 rounded text-amber-950 space-y-1.5">
+          <div class="font-bold text-[11px]">HTTPS (:8443) Required for Browser Bluetooth</div>
+          <div class="text-[10.5px]">
+            Chrome disables Bluetooth on HTTP (:8000). Tap below to switch to HTTPS (:8443):
           </div>
-          <template x-if="serverBtDevices.length > 0">
-            <select @change="onSelectMobileServerBt($event)" class="w-full rms-input text-[11px]">
-              <option value="">— Select Discovered Bluetooth Printer —</option>
-              <template x-for="(d, idx) in serverBtDevices" :key="idx">
-                <option :value="idx"
-                        :selected="serverBtConfig.address === d.address && serverBtConfig.transport === d.transport"
-                        x-text="`${d.name} (${d.transport.toUpperCase()})`"></option>
-              </template>
-            </select>
-          </template>
-          <div class="grid grid-cols-3 gap-1.5">
-            <select x-model="serverBtConfig.transport" @change="saveMobileServerBt()" class="rms-input text-[11px]">
-              <option value="rfcomm">RFCOMM MAC</option>
-              <option value="ble">BLE MAC</option>
-              <option value="serial">COM Port</option>
-            </select>
-            <input type="text" x-model="serverBtConfig.address" @input="saveMobileServerBt()"
-                   placeholder="MAC or COM4"
-                   class="col-span-2 rms-input font-mono text-[11px]" />
-          </div>
+          <a :href="`https://${window.location.hostname}:8443/mobile`"
+             class="block text-center rms-btn-primary py-1.5 rounded text-[11px] font-bold">
+            Switch to Secure HTTPS (:8443)
+          </a>
         </div>
 
         <div class="space-y-2">
-          <button type="button" @click="printMobileLabelViaServerBt()" :disabled="blePrinting"
+          <button type="button" @click="printMobileLabelViaBle()" :disabled="blePrinting"
                   class="w-full rms-btn-primary py-3 rounded text-xs font-bold">
-            <span x-text="blePrinting ? 'Printing via Server Bluetooth...' : 'Print Direct via Server Bluetooth (No Browser Flags)'"></span>
+            <span x-text="blePrinting ? 'Streaming to Printer via Bluetooth...' : (bleDevice && bleDevice.gatt && bleDevice.gatt.connected ? `Print via Bluetooth (${bleDevice.name || 'Connected'})` : 'Print Direct via Browser Bluetooth (BLE)')"></span>
           </button>
-          <div class="grid grid-cols-3 gap-1.5">
-            <button type="button" @click="printMobileLabelViaBle()" :disabled="blePrinting"
-                    class="rms-btn py-2 rounded text-[11px] font-bold text-[#005a9e]">
-              Browser BLE
-            </button>
+          <div class="grid grid-cols-2 gap-1.5">
             <button type="button" @click="shareMobileLabelPng()"
                     class="rms-btn py-2 rounded text-[11px] font-bold text-[#005a9e]">
-              Share to App
+              Share PNG to App
             </button>
             <button type="button" @click="downloadMobileLabelPng()"
                     class="rms-btn py-2 rounded text-[11px] font-bold text-[#003e70]">
-              Save PNG
+              Download 203-DPI PNG
             </button>
           </div>
         </div>
@@ -1453,6 +1429,6 @@
     </div>
   </div>
 
-  <script src="/static/mobile.js?v=13"></script>
+  <script src="/static/mobile.js?v=14"></script>
 </body>
 </html>

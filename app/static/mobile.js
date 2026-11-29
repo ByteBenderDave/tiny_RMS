@@ -82,13 +82,14 @@ function tinyRMSMobile() {
     serverBtScanning: false,
     serverBtDevices: [],
     serverBtConfig: {
-      transport: localStorage.getItem("tiny_rms_bt_transport") || "ble",
-      address: localStorage.getItem("tiny_rms_bt_addr") || "AUTO",
-      name: localStorage.getItem("tiny_rms_bt_name") || "Auto-Detect BLE Printer",
+      transport: "ble",
+      address: "",
+      name: "",
     },
     blePrinting: false,
     bleDevice: null,
     bleWriteChar: null,
+    bleFlowPaused: false,
     aiPromptInfo: { system_prompt: "" },
     aiBridgeJson: "",
     aiBridgeImageBase64: "",
@@ -1492,45 +1493,99 @@ function tinyRMSMobile() {
       }
     },
 
+    crc8Mx06(data) {
+      let crc = 0;
+      for (let i = 0; i < data.length; i++) {
+        crc ^= data[i];
+        for (let b = 0; b < 8; b++) {
+          crc = crc & 0x80 ? ((crc << 1) ^ 0x07) & 0xff : (crc << 1) & 0xff;
+        }
+      }
+      return crc;
+    },
+
+    makeMx06Packet(cmd, payload) {
+      const ln = payload.length;
+      const out = new Uint8Array(6 + ln + 2);
+      out[0] = 0x51;
+      out[1] = 0x78;
+      out[2] = cmd;
+      out[3] = 0x00;
+      out[4] = ln & 0xff;
+      out[5] = (ln >> 8) & 0xff;
+      out.set(payload, 6);
+      out[6 + ln] = this.crc8Mx06(payload);
+      out[7 + ln] = 0xff;
+      return out;
+    },
+
     async printMobileLabelViaBle() {
       this.blePrinting = true;
       try {
+        if (!window.isSecureContext) {
+          throw new Error(
+            `Browser Bluetooth requires HTTPS! Tap 'Switch to Secure HTTPS (:8443)' above (https://${window.location.hostname}:8443/mobile).`
+          );
+        }
         if (!navigator.bluetooth) {
           throw new Error(
-            "Web Bluetooth requires HTTPS in Chrome/Android. Use 'Share Sticker PNG' to print via the Phomemo / Print Master app."
+            "Web Bluetooth is disabled in your browser. In Brave: open brave://settings/privacy and enable 'Web Bluetooth API'. In Chrome: make sure you are on https://<ip>:8443/mobile."
           );
         }
         if (!this.bleDevice || !this.bleDevice.gatt || !this.bleDevice.gatt.connected || !this.bleWriteChar) {
           const device = await navigator.bluetooth.requestDevice({
             acceptAllDevices: true,
             optionalServices: [
-              0xff00,
-              0x18f0,
               0xae30,
+              0xaf30,
+              0xae3a,
+              0xff00,
+              0xfe00,
+              0x18f0,
               0xfee7,
-              "0000ff00-0000-1000-8000-00805f9b34fb",
-              "000018f0-0000-1000-8000-00805f9b34fb",
               "0000ae30-0000-1000-8000-00805f9b34fb",
+              "0000af30-0000-1000-8000-00805f9b34fb",
+              "0000ae3a-0000-1000-8000-00805f9b34fb",
+              "0000ff00-0000-1000-8000-00805f9b34fb",
+              "0000fe00-0000-1000-8000-00805f9b34fb",
+              "000018f0-0000-1000-8000-00805f9b34fb",
+              "0000fee7-0000-1000-8000-00805f9b34fb",
               "49535343-fe7d-4ae5-8fa9-9fafd205e455",
             ],
           });
           const server = await device.gatt.connect();
           const services = await server.getPrimaryServices();
           let writeChar = null;
-          const preferredChars = ["0000ff02", "00002af1", "0000ae01", "49535343-8841"];
+          let notifyChar = null;
+          const preferredChars = ["0000ae01", "0000ff02", "0000fe02", "00002af1", "49535343-8841"];
           for (const svc of services) {
             const chars = await svc.getCharacteristics();
             for (const c of chars) {
               const uuid = (c.uuid || "").toLowerCase();
+              if (uuid.includes("0000ae02") && c.properties.notify) {
+                notifyChar = c;
+              }
               if (c.properties.write || c.properties.writeWithoutResponse) {
                 if (preferredChars.some((p) => uuid.includes(p)) || !writeChar) {
                   writeChar = c;
-                  if (preferredChars.some((p) => uuid.includes(p))) break;
+                  if (uuid.includes("0000ae01")) break;
                 }
               }
             }
           }
           if (!writeChar) throw new Error("No writable thermal printer BLE characteristic found.");
+          this.bleFlowPaused = false;
+          if (notifyChar) {
+            try {
+              await notifyChar.startNotifications();
+              notifyChar.addEventListener("characteristicvaluechanged", (ev) => {
+                const val = new Uint8Array(ev.target.value.buffer);
+                if (val.length >= 7 && val[0] === 0x51 && val[1] === 0x78 && val[2] === 0xae) {
+                  this.bleFlowPaused = val[6] !== 0x00;
+                }
+              });
+            } catch (_) {}
+          }
           this.bleDevice = device;
           this.bleWriteChar = writeChar;
         }
@@ -1550,6 +1605,69 @@ function tinyRMSMobile() {
         ctx.drawImage(bmp, 0, 0);
         const pixels = ctx.getImageData(0, 0, width, height).data;
 
+        const charUuid = (this.bleWriteChar.uuid || "").toLowerCase();
+        let effProto = this.mobileBtProtocol || "auto";
+        if (effProto === "auto") {
+          effProto = charUuid.includes("0000ae01") ? "mx06_cat" : "phomemo_m110";
+        }
+
+        const canNoResp = Boolean(
+          this.bleWriteChar.properties &&
+            this.bleWriteChar.properties.writeWithoutResponse &&
+            this.bleWriteChar.writeValueWithoutResponse
+        );
+
+        if (effProto === "mx06_cat") {
+          const targetW = 384;
+          const padLeft = Math.max(0, Math.floor((targetW - width) / 2));
+          const energy = 14000;
+          const cmds = [
+            this.makeMx06Packet(0xa4, new Uint8Array([0x33])),
+            this.makeMx06Packet(0xa6, new Uint8Array([0xaa, 0x55, 0x17, 0x38, 0x44, 0x5f, 0x5f, 0x5f, 0x44, 0x38, 0x2c])),
+            this.makeMx06Packet(0xaf, new Uint8Array([energy & 0xff, (energy >> 8) & 0xff])),
+            this.makeMx06Packet(0xbe, new Uint8Array([0x00])),
+            this.makeMx06Packet(0xbd, new Uint8Array([25])),
+          ];
+          for (let y = 0; y < height; y++) {
+            const row = new Uint8Array(48);
+            for (let xb = 0; xb < 48; xb++) {
+              let b = 0;
+              for (let bit = 0; bit < 8; bit++) {
+                const tx = xb * 8 + bit;
+                const sx = tx - padLeft;
+                if (sx >= 0 && sx < width) {
+                  const idx = (y * width + sx) * 4;
+                  const lum = (pixels[idx] + pixels[idx + 1] + pixels[idx + 2]) / 3;
+                  if (lum < 150) b |= 1 << bit;
+                }
+              }
+              row[xb] = b;
+            }
+            cmds.push(this.makeMx06Packet(0xa2, row));
+          }
+          cmds.push(
+            this.makeMx06Packet(0xa1, new Uint8Array([55, 0x00])),
+            this.makeMx06Packet(0xa6, new Uint8Array([0xaa, 0x55, 0x17, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x17])),
+            this.makeMx06Packet(0xa3, new Uint8Array([0x00]))
+          );
+
+          for (const cmd of cmds) {
+            let waitLoops = 0;
+            while (this.bleFlowPaused && waitLoops < 100) {
+              await new Promise((r) => setTimeout(r, 20));
+              waitLoops++;
+            }
+            if (canNoResp) {
+              await this.bleWriteChar.writeValueWithoutResponse(cmd);
+            } else {
+              await this.bleWriteChar.writeValue(cmd);
+            }
+            await new Promise((r) => setTimeout(r, 15));
+          }
+          this.notify("Printed sticker to MX06 via Bluetooth BLE");
+          return;
+        }
+
         const raster = new Uint8Array(bytesPerRow * height);
         for (let y = 0; y < height; y++) {
           for (let xByte = 0; xByte < bytesPerRow; xByte++) {
@@ -1565,7 +1683,7 @@ function tinyRMSMobile() {
         }
 
         let packet;
-        if (this.mobileBtProtocol === "phomemo_m110") {
+        if (effProto === "phomemo_m110") {
           const chunks = [
             new Uint8Array([
               0x1b, 0x4e, 0x0d, 0x05,
@@ -1615,11 +1733,7 @@ function tinyRMSMobile() {
         const chunkSize = 96;
         for (let offset = 0; offset < packet.length; offset += chunkSize) {
           const slice = packet.slice(offset, offset + chunkSize);
-          if (
-            this.bleWriteChar.properties &&
-            this.bleWriteChar.properties.writeWithoutResponse &&
-            this.bleWriteChar.writeValueWithoutResponse
-          ) {
+          if (canNoResp) {
             await this.bleWriteChar.writeValueWithoutResponse(slice);
           } else {
             await this.bleWriteChar.writeValue(slice);
