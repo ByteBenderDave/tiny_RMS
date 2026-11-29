@@ -137,7 +137,7 @@ function tinyRMS() {
 
     showProjectModal: false,
     projectForm: { name: "", description: "", deduct_stock: false, items: [] },
-    projectDraftLine: { item_id: "", quantity_required: 1, notes: "" },
+    projectDraftLine: { item_id: "", item_query: "", dropdownOpen: false, quantity_required: 1, notes: "" },
 
     showCompleteProjectModal: false,
     movementTypes: [
@@ -1859,15 +1859,75 @@ function tinyRMS() {
       }
     },
 
+    searchBomItems(query, limit = 15) {
+      const raw = (query || "").trim();
+      if (!raw) return this.items.slice(0, limit);
+      const q = raw.toLowerCase();
+      const qNoHash = q.replace(/^#/, "");
+      const qDigits = qNoHash.replace(/^0+/, "");
+      const words = q.split(/\s+/).filter(Boolean);
+
+      const scored = [];
+      for (const it of this.items) {
+        const sku = (it.sku_mpn || "").toLowerCase();
+        const skuTrimmed = sku.replace(/^0+/, "");
+        const idStr = String(it.id);
+        const name = (it.name || "").toLowerCase();
+        const haystack = `${sku} art-${idStr} ${name} ${(it.location_path || "").toLowerCase()} ${(it.tags || "").toLowerCase()}`;
+
+        let score = 0;
+        if (sku && (sku === qNoHash || (qDigits && skuTrimmed === qDigits))) score = 100;
+        else if (idStr === qDigits || `art-${idStr}` === q) score = 95;
+        else if (sku && sku.startsWith(qNoHash)) score = 85;
+        else if (sku && sku.includes(qNoHash)) score = 75;
+        else if (name.startsWith(q)) score = 65;
+        else if (name.includes(q)) score = 55;
+        else if (words.every((w) => haystack.includes(w))) score = 35;
+
+        if (score > 0) scored.push({ it, score });
+      }
+      scored.sort((a, b) => b.score - a.score || a.it.id - b.it.id);
+      return scored.slice(0, limit).map((x) => x.it);
+    },
+
+    resolveBomItemInput(query, explicitId = "") {
+      if (explicitId) return Number(explicitId);
+      const raw = (query || "").trim();
+      if (!raw) return null;
+      const q = raw.toLowerCase();
+      const qNoHash = q.replace(/^#/, "");
+      const qPadded = /^\d+$/.test(qNoHash) ? qNoHash.padStart(4, "0") : qNoHash;
+
+      const exactSku = this.items.find((it) => {
+        const sku = (it.sku_mpn || "").toLowerCase();
+        return sku && (sku === qNoHash || sku === qPadded);
+      });
+      if (exactSku) return exactSku.id;
+
+      if (/^art-\d+$/i.test(raw)) {
+        const idMatch = this.items.find((it) => it.id === Number(raw.slice(4)));
+        if (idMatch) return idMatch.id;
+      }
+
+      const matches = this.searchBomItems(raw, 2);
+      if (matches.length === 1) return matches[0].id;
+      return null;
+    },
+
     openProjectModal() {
       this.projectForm = { name: "", description: "", deduct_stock: false, items: [] };
-      this.projectDraftLine = { item_id: "", quantity_required: 1, notes: "" };
+      this.projectDraftLine = { item_id: "", item_query: "", dropdownOpen: false, quantity_required: 1, notes: "" };
       this.showProjectModal = true;
     },
 
     addDraftLineToProjectForm() {
-      const id = Number(this.projectDraftLine.item_id);
-      if (!id) return;
+      const id = this.resolveBomItemInput(this.projectDraftLine.item_query, this.projectDraftLine.item_id);
+      if (!id) {
+        if ((this.projectDraftLine.item_query || "").trim()) {
+          this.notify("Select an item from the list or enter an exact Item No.", "error");
+        }
+        return;
+      }
       const qty = Math.max(1, Number(this.projectDraftLine.quantity_required) || 1);
       const found = this.items.find((i) => i.id === id);
       const existing = this.projectForm.items.find((x) => x.item_id === id);
@@ -1877,13 +1937,13 @@ function tinyRMS() {
       } else {
         this.projectForm.items.push({
           item_id: id,
-          item_name: found ? found.name : `Item #${id}`,
+          item_name: found ? `${found.sku_mpn ? '#' + found.sku_mpn + ' ' : ''}${found.name}` : `Item #${id}`,
           unit: found ? found.unit : "pcs",
           quantity_required: qty,
           notes: this.projectDraftLine.notes || "",
         });
       }
-      this.projectDraftLine = { item_id: "", quantity_required: 1, notes: "" };
+      this.projectDraftLine = { item_id: "", item_query: "", dropdownOpen: false, quantity_required: 1, notes: "" };
     },
 
     async createProject() {

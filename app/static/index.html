@@ -2149,20 +2149,81 @@
                 <!-- Add BOM Position Bar -->
                 <div x-show="activeProject.status !== 'COMPLETED' && activeProject.status !== 'CANCELLED'"
                      class="px-3 py-2 bg-[#f8f9fa] border-b border-[#c2c9d1] flex flex-wrap items-center gap-2"
-                     x-data="{ selectedItem: '', qty: 1, notes: '' }">
+                     x-data="{
+                       selectedItem: '',
+                       itemQuery: '',
+                       dropdownOpen: false,
+                       hiIdx: 0,
+                       qty: 1,
+                       notes: '',
+                       submitPos() {
+                         const id = resolveBomItemInput(this.itemQuery, this.selectedItem);
+                         if (!id) {
+                           if (this.itemQuery.trim()) notify('Select an item from the list or enter an exact Item No.', 'error');
+                           return;
+                         }
+                         addProjectItem(activeProject.id, id, this.qty, this.notes);
+                         this.selectedItem = '';
+                         this.itemQuery = '';
+                         this.dropdownOpen = false;
+                         this.hiIdx = 0;
+                         this.qty = 1;
+                         this.notes = '';
+                       }
+                     }">
                   <span class="text-[11px] font-bold text-[#003e70] uppercase">Add Position:</span>
-                  <select x-model="selectedItem" class="rms-input flex-1 min-w-[220px]">
-                    <option value="">-- Select Item from Master --</option>
-                    <template x-for="it in items" :key="it.id">
-                      <option :value="it.id"
-                              x-text="`${it.sku_mpn || 'ART-' + it.id} | ${it.name} (${it.track_stock === false ? 'Loc. Only' : it.quantity_available + ' avail'})`"></option>
-                    </template>
-                  </select>
+                  <div class="relative flex-1 min-w-[260px]" @click.away="dropdownOpen = false">
+                    <input type="text"
+                           x-model="itemQuery"
+                           @focus="dropdownOpen = true; hiIdx = 0"
+                           @input="selectedItem = ''; dropdownOpen = true; hiIdx = 0"
+                           @keydown.arrow-down.prevent="dropdownOpen = true; hiIdx = Math.min(hiIdx + 1, Math.max(0, searchBomItems(itemQuery).length - 1))"
+                           @keydown.arrow-up.prevent="hiIdx = Math.max(0, hiIdx - 1)"
+                           @keydown.enter.prevent="
+                             const list = searchBomItems(itemQuery);
+                             if (dropdownOpen && !selectedItem && list.length > 0 && !resolveBomItemInput(itemQuery, '')) {
+                               const pick = list[hiIdx] || list[0];
+                               selectedItem = pick.id;
+                               itemQuery = `${pick.sku_mpn || 'ART-' + pick.id} | ${pick.name}`;
+                               dropdownOpen = false;
+                             } else {
+                               submitPos();
+                             }
+                           "
+                           @keydown.escape="dropdownOpen = false"
+                           placeholder="Type Item No. (e.g. 0116) or Name..."
+                           class="rms-input w-full pr-7 font-mono text-xs" />
+                    <button x-show="itemQuery" type="button"
+                            @click="itemQuery = ''; selectedItem = ''; dropdownOpen = true"
+                            class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold">×</button>
+                    <div x-show="dropdownOpen" x-cloak
+                         class="absolute left-0 right-0 top-full mt-0.5 bg-white border border-[#94a3b8] shadow-lg z-40 max-h-64 overflow-y-auto divide-y divide-[#eef1f5]">
+                      <template x-if="searchBomItems(itemQuery).length === 0">
+                        <div class="px-2.5 py-2 text-[11px] text-slate-500">No matching items found.</div>
+                      </template>
+                      <template x-for="(it, idx) in searchBomItems(itemQuery)" :key="it.id">
+                        <button type="button"
+                                @click="selectedItem = it.id; itemQuery = `${it.sku_mpn || 'ART-' + it.id} | ${it.name}`; dropdownOpen = false;"
+                                @mouseenter="hiIdx = idx"
+                                :class="hiIdx === idx ? 'bg-[#eaf3fc]' : 'bg-white'"
+                                class="w-full text-left px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2 hover:bg-[#eaf3fc]">
+                          <div class="min-w-0 flex-1 truncate">
+                            <span class="font-mono font-bold text-[#003e70]" x-text="it.sku_mpn || ('ART-' + it.id)"></span>
+                            <span class="text-slate-400 mx-1">|</span>
+                            <span class="font-semibold text-slate-800" x-text="it.name"></span>
+                            <span x-show="it.location_path" class="text-[10px] text-slate-500 ml-1" x-text="`[${it.location_path}]`"></span>
+                          </div>
+                          <span class="shrink-0 font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700"
+                                x-text="it.track_stock === false ? 'Loc. Only' : it.quantity_available + ' avail'"></span>
+                        </button>
+                      </template>
+                    </div>
+                  </div>
                   <span class="text-[11px] text-slate-600">Req. Qty:</span>
                   <input type="number" min="1" x-model.number="qty" class="rms-input w-20 text-right font-mono" />
                   <span class="text-[11px] text-slate-600">Ref / Designator:</span>
                   <input type="text" x-model="notes" placeholder="e.g. R1-R4, Pos 10" class="rms-input w-44" />
-                  <button @click="if(selectedItem) { addProjectItem(activeProject.id, Number(selectedItem), qty, notes); selectedItem=''; qty=1; notes=''; }"
+                  <button @click="submitPos()"
                           class="rms-btn-primary">
                     + Insert Position
                   </button>
@@ -3309,15 +3370,55 @@
         </div>
 
         <!-- Optional Initial BOM Material Lines -->
-        <div class="bg-white border border-[#c2c9d1] p-3 space-y-2">
+        <div class="bg-white border border-[#c2c9d1] p-3 space-y-2" x-data="{ hiIdx: 0 }">
           <div class="text-[11px] font-bold text-[#003e70] uppercase border-b border-[#e2e7ec] pb-1">Initial BOM Material (Optional — can also add later)</div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <select x-model="projectDraftLine.item_id" class="rms-input flex-1 min-w-[180px]">
-              <option value="">-- Select Material --</option>
-              <template x-for="it in items" :key="it.id">
-                <option :value="it.id" x-text="`${it.name} (${it.track_stock === false ? 'Loc. Only' : it.quantity_available + ' ' + it.unit + ' avail'})`"></option>
-              </template>
-            </select>
+            <div class="relative flex-1 min-w-[210px]" @click.away="projectDraftLine.dropdownOpen = false">
+              <input type="text"
+                     x-model="projectDraftLine.item_query"
+                     @focus="projectDraftLine.dropdownOpen = true; hiIdx = 0"
+                     @input="projectDraftLine.item_id = ''; projectDraftLine.dropdownOpen = true; hiIdx = 0"
+                     @keydown.arrow-down.prevent="projectDraftLine.dropdownOpen = true; hiIdx = Math.min(hiIdx + 1, Math.max(0, searchBomItems(projectDraftLine.item_query).length - 1))"
+                     @keydown.arrow-up.prevent="hiIdx = Math.max(0, hiIdx - 1)"
+                     @keydown.enter.prevent="
+                       const list = searchBomItems(projectDraftLine.item_query);
+                       if (projectDraftLine.dropdownOpen && !projectDraftLine.item_id && list.length > 0 && !resolveBomItemInput(projectDraftLine.item_query, '')) {
+                         const pick = list[hiIdx] || list[0];
+                         projectDraftLine.item_id = pick.id;
+                         projectDraftLine.item_query = `${pick.sku_mpn || 'ART-' + pick.id} | ${pick.name}`;
+                         projectDraftLine.dropdownOpen = false;
+                       } else {
+                         addDraftLineToProjectForm();
+                       }
+                     "
+                     @keydown.escape="projectDraftLine.dropdownOpen = false"
+                     placeholder="Type Item No. (e.g. 0116) or Name..."
+                     class="rms-input w-full pr-6 font-mono text-xs" />
+              <button x-show="projectDraftLine.item_query" type="button"
+                      @click="projectDraftLine.item_query = ''; projectDraftLine.item_id = ''; projectDraftLine.dropdownOpen = true"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold">×</button>
+              <div x-show="projectDraftLine.dropdownOpen" x-cloak
+                   class="absolute left-0 right-0 top-full mt-0.5 bg-white border border-[#94a3b8] shadow-lg z-50 max-h-56 overflow-y-auto divide-y divide-[#eef1f5]">
+                <template x-if="searchBomItems(projectDraftLine.item_query).length === 0">
+                  <div class="px-2.5 py-2 text-[11px] text-slate-500">No matching items found.</div>
+                </template>
+                <template x-for="(it, idx) in searchBomItems(projectDraftLine.item_query)" :key="it.id">
+                  <button type="button"
+                          @click="projectDraftLine.item_id = it.id; projectDraftLine.item_query = `${it.sku_mpn || 'ART-' + it.id} | ${it.name}`; projectDraftLine.dropdownOpen = false;"
+                          @mouseenter="hiIdx = idx"
+                          :class="hiIdx === idx ? 'bg-[#eaf3fc]' : 'bg-white'"
+                          class="w-full text-left px-2 py-1.5 text-[11px] flex items-center justify-between gap-2 hover:bg-[#eaf3fc]">
+                    <div class="min-w-0 flex-1 truncate">
+                      <span class="font-mono font-bold text-[#003e70]" x-text="it.sku_mpn || ('ART-' + it.id)"></span>
+                      <span class="text-slate-400 mx-1">|</span>
+                      <span class="font-semibold text-slate-800" x-text="it.name"></span>
+                    </div>
+                    <span class="shrink-0 font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700"
+                          x-text="it.track_stock === false ? 'Loc. Only' : it.quantity_available + ' ' + it.unit"></span>
+                  </button>
+                </template>
+              </div>
+            </div>
             <input type="number" min="1" x-model.number="projectDraftLine.quantity_required" class="rms-input w-16 text-right font-mono" />
             <input type="text" x-model="projectDraftLine.notes" placeholder="Notes" class="rms-input w-28" />
             <button type="button" @click="addDraftLineToProjectForm()" class="rms-btn">+ Add</button>
