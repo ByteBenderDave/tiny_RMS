@@ -234,6 +234,9 @@ function tinyRMS() {
     },
 
     async init() {
+      localStorage.removeItem("tiny_rms_bt_addr");
+      localStorage.removeItem("tiny_rms_bt_transport");
+      localStorage.removeItem("tiny_rms_bt_name");
       if (this.token) {
         try {
           this.user = await this.api("/api/auth/me");
